@@ -27,7 +27,8 @@ await assert.rejects(lookup(input),{code:"subject_consent_required"});
 console.log("PASS: real Core denies missing patient consent");
 let consent;
 try {
- const response=await stack.api("/v1/me/consents",token,{consumerAppId:env.JUNCTURA_APP_ID,capabilityId:`urn:junctura:capability:${config.referralProviderAppId}:referral-summary`,purposes:["referral_intake"],expiresAt:new Date(Date.now()+86400000).toISOString()});
+ const scope=config.unit?{recipientUnit:config.unit}:{consumerAppId:env.JUNCTURA_APP_ID};
+ const response=await stack.api("/v1/me/consents",token,{...scope,capabilityId:`urn:junctura:capability:${config.referralProviderAppId}:referral-summary`,purposes:["referral_intake"],expiresAt:new Date(Date.now()+86400000).toISOString()});
  assert.equal(response.status,201);consent=(await response.json()).consentId;
  const value=await lookup(input);
  assert.equal(value.referral.referralId,input.referralId);

@@ -23,7 +23,7 @@ async function fixture(t, options = {}) {
   writeFileSync(join(dir, "index.html"), "<html lang='vi'>Hospital shell</html>");
   const config = { issuer: ISSUER, webClientId: CLIENT, facility: "Bệnh viện thử nghiệm", staticDir: dir, clientSecret: "never-public", demoEnabled: options.demoEnabled };
   const verifier = options.verifier ?? createVerifier({ issuer: ISSUER, clientId: CLIENT, getJson: async () => ({ keys: [signer.jwk] }) });
-  const server = createServer(createApp({ config, staff: buildStaff(accounts), verifier, lookupReferral: options.lookupReferral, admissions: options.admissions, examinations: options.examinations, prescriptions: options.prescriptions, costs: options.costs, emergency: options.emergency, emergencyExample: options.emergencyExample, examples: options.examples }));
+  const server = createServer(createApp({ config, staff: buildStaff(accounts), verifier, lookupReferral: options.lookupReferral, admissions: options.admissions, examinations: options.examinations, prescriptions: options.prescriptions, costs: options.costs, emergency: options.emergency, emergencyExample: options.emergencyExample, examples: options.examples, runAsUser: options.runAsUser }));
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -119,6 +119,20 @@ test("admission routes require Hospital physician and use the verified actor", a
   assert.equal((await request(path, {}, { ...init, body: '{"workflowId":"injected"}' })).status, 400);
   assert.equal((await request(path, {}, init)).status, 200);
   assert.equal(writes, 2);
+});
+
+test("authenticated user requests run inside the delegated Core context", async t => {
+  let seen;
+  const { request } = await fixture(t, { runAsUser: (token, work) => { seen = token; return work(); } });
+  assert.equal((await request("/api/me", {})).status, 200);
+  assert.ok(seen, "the verified login token is forwarded to the Core context");
+});
+
+test("Core 0.3 refusals are returned with their error code", async t => {
+  const { request } = await fixture(t, { admissions: { list: async () => { throw Object.assign(new Error("denied"), { status: 403, code: "unit_mismatch" }); } } });
+  const response = await request("/api/admissions", {});
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "unit_mismatch" });
 });
 
 test("synthetic demo examples are opt-in and authenticated", async t => {

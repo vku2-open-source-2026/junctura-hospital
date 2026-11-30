@@ -6,6 +6,7 @@ import {
   getContract,
   validateValue,
 } from "@junctura/health-contracts";
+import { isCoreError } from "./core.mjs";
 export class ExaminationError extends Error {
   constructor(status, code) {
     super(code);
@@ -134,7 +135,7 @@ export function createPrevisitLookup({
         summary: result.output,
       };
     } catch (error) {
-      if (error instanceof ExaminationError) throw error;
+      if (error instanceof ExaminationError || isCoreError(error)) throw error;
       if (error.code === "emergency_review_backlog") throw new ExaminationError(429,"emergency_review_backlog");
       if (error.code === "subject_consent_required")
         throw new ExaminationError(403, "treatment_consent_required");

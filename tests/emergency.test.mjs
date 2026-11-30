@@ -27,27 +27,30 @@ function fixture() {
     executions = new Map();
   let time = new Date("2026-11-18T09:00:00.000Z");
   const state = { create: "ok", patch: "ok", backlog: false, review: 403 };
-  const json = (v) => ({ json: async () => structuredClone(v) });
+  const json = (v, headers) => ({ json: async () => structuredClone(v), headers: headers ? new Headers(headers) : undefined });
   const sdk = {
     request: async (path, options) => {
       if (path === `/v2/data/${COLLECTION}?limit=100`)
         return json({ items: rows });
-      if (path === "/v1/emergency-accesses") {
+      if (path === "/v1/exceptional-accesses") {
         if (state.review === 403) throw { status: 403 };
         return json({
-          reviews: [
+          tasks: [
             {
-              consumer: { appId },
               executionId: [...executions.values()][0]?.id,
               state: "pending",
             },
           ],
         });
       }
+      if (!options && path.startsWith(`/v2/data/${COLLECTION}/`)) {
+        const row = rows.find((v) => v.id === path.split("/").at(-1));
+        return json(row, { etag: '"v1"' });
+      }
       if (options?.method === "PATCH") {
         const row = rows.find((v) => v.id === path.split("/").at(-1));
         row.data = structuredClone(options.json.data);
-        calls.push(["patch", row.data]);
+        calls.push(["patch", row.data, options.ifMatch]);
         if (state.patch === "after") {
           state.patch = "ok";
           throw Error("lost");
@@ -216,6 +219,8 @@ test("lost metadata write responses reconcile; backlog stays a Core refusal", as
   await f.service.access(input(), actor);
   assert.equal(f.rows.length, 1);
   assert.ok(f.rows[0].data.executionId);
+  const patches = f.calls.filter((call) => call[0] === "patch");
+  assert.ok(patches.length > 0 && patches.every((call) => call[2] === '"v1"'));
   const g = fixture();
   g.state.backlog = true;
   await assert.rejects(g.service.access(input(), actor), {

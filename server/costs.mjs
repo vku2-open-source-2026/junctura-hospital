@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ExaminationError } from "./previsit.mjs";
 import { AdmissionError } from "./admissions.mjs";
+import { isCoreError } from "./core.mjs";
 export const COLLECTION = "hospital_costs_v1";
 const MAX = 1000000000000,
   uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -103,7 +104,8 @@ export function createCosts({
       if (
         e instanceof CostError ||
         e instanceof ExaminationError ||
-        e instanceof AdmissionError
+        e instanceof AdmissionError ||
+        isCoreError(e)
       )
         throw e;
       throw new CostError(503, "costs_unavailable");
@@ -253,8 +255,9 @@ export function createCosts({
             };
           let row;
           try {
-            row = checked(await junctura.createRecord(COLLECTION, data));
-          } catch {
+            row = checked(await junctura.createRecord(COLLECTION, data, input.requestId));
+          } catch (error) {
+            if (isCoreError(error) && error.status < 500) throw error;
             row = (await records()).rows.find(
               (v) => v.data.requestId === input.requestId,
             );

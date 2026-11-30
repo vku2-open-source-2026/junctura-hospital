@@ -26,6 +26,13 @@ try {
   const purpose = insurance ? "claim_review" : pharmacy ? "dispensing" : treatment ? "treatment" : "referral_intake";
   const consumerAppId = insurance ? config.insuranceAppId : pharmacy ? config.pharmacyAppId : hospital.JUNCTURA_APP_ID;
   if (!consumerAppId) throw new Error("Missing demo consumer app ID");
+  const peerEnv = insurance ? ".junctura/demo/junctura-insurance.env" : pharmacy ? ".junctura/demo/junctura-pharmacy.env" : null;
+  const recipientUnit = peerEnv
+    ? (existsSync(resolve(config.healthDir, peerEnv))
+      ? parseEnv(readFileSync(resolve(config.healthDir, peerEnv), "utf8")).JUNCTURA_UNIT
+      : undefined)
+    : config.unit;
+  const scope = recipientUnit ? { recipientUnit } : { consumerAppId };
   const statePath = resolve(root, insurance ? ".junctura/insurance-demo-consent.json" : pharmacy ? ".junctura/pharmacy-demo-consent.json" : prescribing ? ".junctura/prescribing-demo-consent.json" : treatment ? ".junctura/exam-demo-consent.json" : ".junctura/referral-demo-consent.json");
   const owned = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : null;
   if (process.argv.includes("--clear")) {
@@ -35,7 +42,7 @@ try {
     console.log("Revoked this helper's consent only. Other consent was left unchanged.");
   } else {
     const capabilityId = `urn:junctura:capability:${(pharmacy || insurance) ? config.appId : config.referralProviderAppId}:${slug}`;
-    const active = value => value.consumer?.appId === consumerAppId && value.capabilityId === capabilityId && value.state === "active" && value.purposes.includes(purpose);
+    const active = value => (recipientUnit ? value.recipientUnit === recipientUnit : value.consumer?.appId === consumerAppId) && value.capabilityId === capabilityId && value.state === "active" && value.purposes.includes(purpose);
     const deniedToken = await stack.login(cases[1].username, password);
     const deniedResponse = await stack.api("/v1/me/consents", deniedToken);
     if (deniedResponse.status !== 200 || (await deniedResponse.json()).consents.some(active)) throw new Error("The second demo patient already has consent or cannot be verified. No consent was revoked.");
@@ -43,7 +50,7 @@ try {
     if (response.status !== 200) throw new Error("Could not check the demo patient's consent.");
     const prior = (await response.json()).consents.find(active);
     if (!prior) {
-      const granted = await stack.api("/v1/me/consents", anToken, { consumerAppId, capabilityId,
+      const granted = await stack.api("/v1/me/consents", anToken, { ...scope, capabilityId,
         purposes: [purpose], expiresAt: new Date(Date.now() + 86400000).toISOString() });
       if (granted.status !== 201) throw new Error("Could not grant the demo consent.");
       mkdirSync(resolve(root, ".junctura"), { recursive: true });

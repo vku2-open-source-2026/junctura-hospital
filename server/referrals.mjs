@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from "node:crypto";
 import { buildManifest, getContract, validateValue } from "@junctura/health-contracts";
+import { isCoreError } from "./core.mjs";
 
 const contract = getContract("referral-summary");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,7 +60,7 @@ export function createReferralLookup({ junctura, providerAppId, now = () => new 
       }
       return { patientSubject, referralId, executionId: execution.executionId, receivedAt: now().toISOString(), referral: output };
     } catch (error) {
-      if (error instanceof ReferralError) throw error;
+      if (error instanceof ReferralError || isCoreError(error)) throw error;
       if (error.code === "subject_consent_required") throw new ReferralError(403, "subject_consent_required");
       if (error.status === 403) throw new ReferralError(403, "referral_access_denied");
       if (["TimeoutError", "AbortError"].includes(error.name)) throw new ReferralError(504, "referral_timeout");
