@@ -4,6 +4,9 @@
 
 ## Unreleased
 
+## [0.2.0] - 2026-12-01
+
+- Requires Junctura DX-OS 0.3.0. The earlier 0.1.0 version numbers were never tagged or released; this is the first Hospital release.
 - Upgrade to Junctura DX-OS 0.3: delegated user tokens, unit-scoped records, tenant-published BPMN, renamed routes and new error codes.
 - Issue #14: lập hồ sơ chi phí từ ghi nhận khám, tính tổng nguyên VND tại backend và lưu Core app-private.
 - Giao diện Health UI có đối chiếu người bệnh, danh sách, khóa/thử lại cùng request và trạng thái chưa có phản hồi bảo hiểm.
