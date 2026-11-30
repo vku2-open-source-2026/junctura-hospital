@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { ExaminationError } from "./previsit.mjs";
+import { isCoreError } from "./core.mjs";
 import { getContract } from "@junctura/health-contracts";
 export const COLLECTION = "hospital_emergency_requests_v1";
 export const SLUGS = ["pre-visit-summary", "allergy-list"];
@@ -70,7 +71,7 @@ export function createEmergency({
         throw new EmergencyError(503, "emergency_not_configured");
       return await fn();
     } catch (e) {
-      if (e instanceof ExaminationError) throw e;
+      if (e instanceof ExaminationError || isCoreError(e)) throw e;
       throw new EmergencyError(503, "emergency_unavailable");
     }
   };
@@ -127,21 +128,38 @@ export function createEmergency({
       atCapacity: result.items.length >= 100,
     };
   }
+  async function freshRecord(id) {
+    try {
+      const response = await junctura.request(`/v2/data/${COLLECTION}/${id}`);
+      return { row: await response.json(), etag: response.headers?.get?.("etag") ?? null };
+    } catch {
+      return { row: await junctura.getRecord(COLLECTION, id), etag: null };
+    }
+  }
   async function update(row, patch) {
     const data = { ...row.data, ...patch };
-    try {
-      await (
-        await junctura.request(`/v2/data/${COLLECTION}/${row.id}`, {
-          method: "PATCH",
-          json: { data },
-        })
-      ).json();
-    } catch {
-      const fresh = checked(await junctura.getRecord(COLLECTION, row.id));
-      if (!Object.keys(patch).every((key) => fresh.data[key] === patch[key]))
-        throw new EmergencyError(503, "emergency_index_pending");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const current = await freshRecord(row.id);
+      try {
+        await (
+          await junctura.request(`/v2/data/${COLLECTION}/${row.id}`, {
+            method: "PATCH",
+            json: { data },
+            ...(current.etag ? { ifMatch: current.etag } : {}),
+          })
+        ).json();
+        row.data = data;
+        return;
+      } catch (error) {
+        if ((error.status === 412 || error.status === 428) && attempt === 0) continue;
+        if (isCoreError(error) && error.status < 500) throw error;
+        const fresh = checked(await junctura.getRecord(COLLECTION, row.id));
+        if (!Object.keys(patch).every((key) => fresh.data[key] === patch[key]))
+          throw new EmergencyError(503, "emergency_index_pending");
+        row.data = fresh.data;
+        return;
+      }
     }
-    row.data = data;
   }
   const owned = (row, actor) => {
     if (row.data.createdBy.subject !== actor.subject)
@@ -179,8 +197,9 @@ export function createEmergency({
               },
             };
             try {
-              row = checked(await junctura.createRecord(COLLECTION, data));
-            } catch {
+              row = checked(await junctura.createRecord(COLLECTION, data, input.operationId));
+            } catch (error) {
+              if (isCoreError(error) && error.status < 500) throw error;
               row = (await records()).rows.find(
                 (v) => v.data.operationId === input.operationId,
               );
@@ -246,10 +265,16 @@ export function createEmergency({
           reviewVisibility = "administrator";
         try {
           const value = await (
-            await junctura.request("/v1/emergency-accesses")
+            await junctura.request("/v1/exceptional-accesses")
           ).json();
-          if (!Array.isArray(value.reviews)) throw Error();
-          reviews = value.reviews.filter((v) => v.consumer?.appId === appId);
+          if (Array.isArray(value.tasks)) {
+            reviews = value.tasks.map((task) => ({
+              executionId: task.executionId,
+              state: task.state === "valid" ? "justified" : task.state === "invalid" ? "unjustified" : "pending",
+            }));
+          } else if (Array.isArray(value.reviews)) {
+            reviews = value.reviews.filter((v) => v.consumer?.appId === appId);
+          } else throw Error();
           reviewVisibility = "available";
         } catch (e) {
           if (e.status !== 403) reviewVisibility = "unavailable";

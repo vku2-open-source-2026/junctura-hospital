@@ -8,13 +8,15 @@
 
 ## Yêu cầu
 
-Node.js 24, Git; Docker/Compose để chạy Core. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
+Node.js 24, Git; Docker/Compose để chạy Core. Cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
 
 ## Chuẩn bị Core và Health
 
 Giữ Core đang chạy. Nếu chưa cấu hình Health, trong junctura-health chạy `npm run demo:setup` theo demo/README.md của repo đó. Lệnh tạo ứng dụng `health-hospital`, client web `health-hospital-web` và tài khoản bác sĩ `bacsi.benhvien`.
 
 Hospital tự đọc `../junctura-health/.junctura/demo/junctura-hospital.env`. Mật khẩu demo nằm trong `../junctura-health/.junctura/demo/accounts.env`, không phải tài khoản admin của Core. Không commit hoặc đưa các file này ra frontend.
+
+Hospital gọi Core thay mặt bác sĩ bằng bearer ủy quyền đổi từ token đăng nhập qua `POST /v1/token-exchange`; bản ghi mới vì thế gắn `resource_unit` của đơn vị đang chọn. Theo hợp đồng 0.3, token đăng nhập phải do cùng client và tenant với enrollment của ứng dụng cấp. Ứng dụng cần được đăng ký `deploymentUnits`, người dùng cần assignment trong đơn vị, và đặt `JUNCTURA_UNIT` trong env Hospital (hoặc env Pharmacy/Insurance tương ứng cho hai helper demo đó) nếu muốn helper tạo đồng thuận theo đơn vị nhận (`recipientUnit`) thay vì `consumerAppId` cũ.
 
 ## Build từ mã nguồn
 
@@ -51,6 +53,7 @@ Vite giữ cổng 5182 và proxy API sang backend 5192. Dừng bằng Ctrl+C.
 | PORT / WEB_PORT | Cổng HTTP; mặc định 5182 |
 | HOST | Địa chỉ lắng nghe; mặc định 127.0.0.1 |
 | HOSPITAL_STATIC_DIR | Thư mục build; mặc định web/dist |
+| JUNCTURA_UNIT | Tùy chọn: đơn vị dùng cho helper demo tạo đồng thuận `recipientUnit` |
 
 Biến môi trường ưu tiên hơn file env của Health. `.env` tại Hospital không tự được nạp: nếu dùng, chạy `node --env-file=.env server/main.mjs`. Tham khảo `.env.example`.
 
@@ -118,7 +121,7 @@ Dừng tiến trình Hospital cũ nếu cổng 5182 đang dùng. Mở **http://l
 3. Tải lại trang: trạng thái vẫn còn. Tiếp nhận lại cùng phiếu trả thông báo đã có lượt, không nhân đôi. Nếu An đã được gọi từ lần thử trước, hệ thống giữ trạng thái đó, không tự tạo lượt chờ mới.
 4. Chọn mẫu **Đặng Minh Tài — thử thiếu đồng thuận**, tra cứu: thấy **Chưa có đồng thuận**, không thể tiếp nhận. Mẫu được lấy từ Health seed có phiếu thật; không dùng mã bất kỳ.
 
-`workflow:setup` là helper vận hành local: tái sử dụng client khởi tạo bên trong container Core để triển khai XML của Hospital. Chạy lại không tạo phiên bản mới; XML khác với bản đã triển khai sẽ bị chặn, cần khóa quy trình phiên bản mới. App runtime chỉ gọi API công khai của Core và không nhận mật khẩu Flowable.
+`workflow:setup` là helper vận hành local: đăng XML của Hospital qua `POST /v1/workflows/definitions` bằng phiên quản trị tenant (`JUNCTURA_CONSOLE_ADMIN_TOKEN`, hoặc helper tự tạo tài khoản console-admin local trong tenant kèm TOTP ngẫu nhiên để qua MFA). Chạy lại với cùng XML trả lại định nghĩa đã có; XML đổi tạo phiên bản mới. Sau khi đăng, vận hành phải gắn policy đơn vị (`default_unit`, `allowed_units`) và nhóm ứng viên `hospital-physicians` cho đúng definition version; Core không có route công khai để làm bước này. App runtime chỉ gọi API công khai của Core và không nhận mật khẩu Flowable.
 
 `demo:prepare` đăng nhập tài khoản bệnh nhân **giả lập** bằng helper PKCE sẵn có, kiểm tra ca thiếu đồng thuận và cấp cho An quyền referral-summary/referral_intake trong 24 giờ (hoặc dùng đồng thuận có sẵn). Nó không thu hồi quyền có sẵn. `npm run demo:clear` chỉ thu hồi đồng thuận do chính helper tạo. Chạy kiểm thử `test:referrals:live` trước `demo:prepare`, hoặc sau khi đã clear và An không còn đồng thuận khác. Không chạy các helper demo trên dữ liệu thật.
 

@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { getContract, validateValue } from "@junctura/health-contracts";
 import { ExaminationError } from "./previsit.mjs";
 import { AdmissionError } from "./admissions.mjs";
+import { isCoreError } from "./core.mjs";
 export const COLLECTION = "hospital_prescriptions_v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const contract = getContract("prescription-verify");
@@ -172,7 +173,8 @@ export function createPrescriptions({
       if (
         e instanceof PrescriptionError ||
         e instanceof ExaminationError ||
-        e instanceof AdmissionError
+        e instanceof AdmissionError ||
+        isCoreError(e)
       )
         throw e;
       throw new PrescriptionError(503, "prescriptions_unavailable");
@@ -380,8 +382,9 @@ export function createPrescriptions({
           };
           let row;
           try {
-            row = checked(await junctura.createRecord(COLLECTION, data));
-          } catch {
+            row = checked(await junctura.createRecord(COLLECTION, data, input.requestId));
+          } catch (error) {
+            if (isCoreError(error) && error.status < 500) throw error;
             row = (await records()).rows.find(
               (item) => item.data.requestId === input.requestId,
             );

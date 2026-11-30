@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 Junctura Contributors
+// SPDX-License-Identifier: Apache-2.0
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createCoreAccess, isCoreError } from "../server/core.mjs";
+
+const baseUrl = "https://core.example.test";
+const key = "11111111-1111-4111-8111-111111111111";
+
+function fixture({ exchangeStatus = 200, exchangeCode = "not_assigned_to_app", serviceToken = "service-token" } = {}) {
+  const calls = [];
+  const fetcher = async (input, init = {}) => {
+    const url = new URL(input);
+    const headers = new Headers(init.headers);
+    calls.push({ path: url.pathname, method: init.method ?? "GET", headers, body: init.body });
+    if (url.pathname.endsWith("/protocol/openid-connect/token")) {
+      return Response.json({ access_token: serviceToken, token_type: "Bearer", expires_in: 300 });
+    }
+    if (url.pathname === "/v1/token-exchange") {
+      if (exchangeStatus !== 200) return Response.json({ error: exchangeCode }, { status: exchangeStatus });
+      return Response.json({ access_token: "delegated-token", token_type: "Bearer", expires_in: 60 });
+    }
+    return Response.json({ id: url.pathname.split("/").at(-1), items: [] });
+  };
+  const core = createCoreAccess({ config: { junctura: { baseUrl, clientId: "health-hospital", clientSecret: "private" } }, fetcher });
+  return { core, calls };
+}
+
+test("user data and workflow execution calls use the exchanged 0.3 bearer", async () => {
+  const { core, calls } = fixture();
+  await core.service.getRecord("notes", "service");
+  assert.equal(calls.at(-1).headers.get("authorization"), "Bearer service-token");
+
+  await core.runAsUser("login-token", async () => {
+    await core.client.getRecord("notes", "one");
+    await core.client.request("/v1/workflows/executions/exec-1");
+    await core.client.createRecord("notes", { kind: "test" }, key);
+    await core.client.request("/v1/workflows/tasks?definitionKey=hospital_intake&limit=100");
+    await core.client.request("/v1/capabilities");
+  });
+  const exchanges = calls.filter(call => call.path === "/v1/token-exchange");
+  assert.equal(exchanges.length, 1);
+  assert.equal(exchanges[0].headers.get("authorization"), "Bearer service-token");
+  assert.deepEqual(JSON.parse(exchanges[0].body), { subjectToken: "login-token" });
+
+  const data = calls.filter(call => call.path.startsWith("/v2/data/") && call.headers.get("authorization") === "Bearer delegated-token");
+  assert.equal(data.length, 2);
+  assert.equal(data.at(-1).headers.get("idempotency-key"), key);
+  assert.equal(calls.find(call => call.path === "/v1/workflows/executions/exec-1").headers.get("authorization"), "Bearer delegated-token");
+  assert.equal(calls.find(call => call.path === "/v1/workflows/tasks").headers.get("authorization"), "Bearer login-token");
+  assert.equal(calls.at(-1).headers.get("authorization"), "Bearer service-token");
+});
+
+test("delegation refusals fail closed instead of keeping backend authority", async () => {
+  for (const exchangeCode of ["not_assigned_to_app", "unit_mismatch", "delegation_not_allowed"]) {
+    const denied = fixture({ exchangeStatus: 403, exchangeCode });
+    await assert.rejects(denied.core.runAsUser("login-token", () => denied.core.client.getRecord("notes", "one")),
+      error => error.status === 403 && error.code === exchangeCode && isCoreError(error));
+    assert.equal(denied.calls.filter(call => call.path === "/v2/data/notes/one").length, 0);
+  }
+
+  const payload = Buffer.from(JSON.stringify({ junctura_unit: "unit-a" })).toString("base64url");
+  const pinned = fixture({ exchangeStatus: 403, exchangeCode: "not_assigned_to_app", serviceToken: `header.${payload}.signature` });
+  await assert.rejects(pinned.core.runAsUser("login-token", () => pinned.core.client.getRecord("notes", "one")),
+    error => error.status === 403 && error.code === "not_assigned_to_app" && isCoreError(error));
+});

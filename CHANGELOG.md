@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Upgrade to Junctura DX-OS 0.3: delegated user tokens, unit-scoped records, tenant-published BPMN, renamed routes and new error codes.
 - Issue #14: lập hồ sơ chi phí từ ghi nhận khám, tính tổng nguyên VND tại backend và lưu Core app-private.
 - Giao diện Health UI có đối chiếu người bệnh, danh sách, khóa/thử lại cùng request và trạng thái chưa có phản hồi bảo hiểm.
 - Provider claim-verify kiểm tra vé Core/caller Insurance/mục đích claim_review, chỉ trả matches/checkedAt.

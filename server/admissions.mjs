@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { isCoreError } from "./core.mjs";
 import { validateLookup, ReferralError } from "./referrals.mjs";
 export const COLLECTION = "hospital_admissions_v1";
 export const WORKFLOW_KEY = "junctura_hospital_intake_v1";
@@ -31,7 +33,7 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
   const guard = async fn => {
     if (!junctura || !uuid.test(appId ?? "")) throw new AdmissionError(503, "admissions_not_configured");
     try { return await fn(); } catch (error) {
-      if (error instanceof AdmissionError || error instanceof ReferralError) throw error;
+      if (error instanceof AdmissionError || error instanceof ReferralError || isCoreError(error)) throw error;
       throw new AdmissionError(503, "admissions_unavailable");
     }
   };
@@ -55,11 +57,21 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
     }
     return { rows: [...unique.values()], atCapacity: listing.items.length >= 100 };
   }
-  async function view(row) {
-    checked(row);
+  async function readExecution(row) {
     const d = row.data;
     const flow = await (await junctura.request(`/v1/workflows/executions/${encodeURIComponent(d.workflowId)}`)).json();
     if (flow.definitionId !== d.definitionId || flow.input?.admissionKey !== d.operationId || !["running", "completed", "cancelled"].includes(flow.status)) throw new AdmissionError(502, "invalid_admission_workflow");
+    return flow;
+  }
+  async function waitingTask(executionId) {
+    const page = await (await junctura.request(`/v1/workflows/tasks?definitionKey=${WORKFLOW_KEY}&limit=100`)).json();
+    if (!Array.isArray(page.items)) throw new AdmissionError(502, "invalid_admission_workflow");
+    return page.items.find(item => item.executionId === executionId && typeof item.taskId === "string")?.taskId;
+  }
+  async function view(row) {
+    checked(row);
+    const d = row.data;
+    const flow = await readExecution(row);
     return { id: row.id, patientSubject: d.patientSubject, patientName: d.patientName, birthYear: d.birthYear, sex: d.sex,
       referralId: d.referralId, fromFacility: d.fromFacility, toFacility: d.toFacility, urgency: d.urgency, admittedAt: row.created_at,
       status: { running: "waiting", completed: "called", cancelled: "cancelled" }[flow.status] };
@@ -102,8 +114,9 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
         fromFacility: result.referral.fromFacility, toFacility: result.referral.toFacility,
         workflowId: flow.id, definitionId, createdBy: { subject: actor.subject, displayName: actor.displayName } };
       let row;
-      try { row = await junctura.createRecord(COLLECTION, data); }
-      catch {
+      try { row = await junctura.createRecord(COLLECTION, data, key); }
+      catch (error) {
+        if (isCoreError(error) && error.status < 500) throw error;
         // A lost response may have committed. Reconcile, never blindly retry a write.
         row = (await records()).rows.find(item => item.data.operationId === key);
         if (!row) throw new AdmissionError(503, "admission_pending");
@@ -113,7 +126,18 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
     call: id => serial(() => guard(async () => {
       const row = await ownRecord(id); const current = await view(row);
       if (current.status === "cancelled") throw new AdmissionError(409, "admission_cancelled");
-      if (current.status === "waiting") await (await junctura.request(`/v1/workflows/executions/${encodeURIComponent(row.data.workflowId)}/complete`, { method: "POST", json: {} })).json();
+      if (current.status === "waiting") {
+        const taskId = await waitingTask(row.data.workflowId);
+        if (!taskId) throw new AdmissionError(409, "admission_task_unavailable");
+        const key = admissionKey(appId, row.data.operationId, "call");
+        await (await junctura.request(`/v1/workflows/executions/${encodeURIComponent(row.data.workflowId)}/complete`,
+          { method: "POST", json: { taskId }, idempotencyKey: key })).json();
+        // 0.3 commits completion asynchronously and answers 202.
+        for (let attempt = 0; attempt < 10; attempt++) {
+          if ((await readExecution(row)).status !== "running") break;
+          await delay(250);
+        }
+      }
       return { admission: await view(row) };
     })),
   };

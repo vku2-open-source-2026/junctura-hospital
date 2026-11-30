@@ -63,7 +63,7 @@ try {
   assert.equal(
     (await consents.json()).consents.some(
       (v) =>
-        v.consumer?.appId === c.appId &&
+        (v.consumer?.appId === c.appId || (c.unit !== undefined && v.recipientUnit === c.unit)) &&
         v.capabilityId === execution.target.capability.capabilityId &&
         v.state === "active" &&
         v.purposes.includes("treatment"),

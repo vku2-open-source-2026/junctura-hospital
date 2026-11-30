@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ExaminationError } from "./previsit.mjs";
 import { AdmissionError } from "./admissions.mjs";
+import { isCoreError } from "./core.mjs";
 export const NOTES = "hospital_exam_notes_v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const exact = (body, keys) =>
@@ -66,7 +67,7 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
         throw new ExaminationError(503, "examinations_not_configured");
       return await fn();
     } catch (error) {
-      if (error instanceof ExaminationError || error instanceof AdmissionError)
+      if (error instanceof ExaminationError || error instanceof AdmissionError || isCoreError(error))
         throw error;
       throw new ExaminationError(503, "examinations_unavailable");
     }
@@ -208,8 +209,9 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
           };
           let row;
           try {
-            row = checked(await junctura.createRecord(NOTES, data));
-          } catch {
+            row = checked(await junctura.createRecord(NOTES, data, input.requestId));
+          } catch (error) {
+            if (isCoreError(error) && error.status < 500) throw error;
             row = (await records()).rows.find(
               (item) => item.data.requestId === input.requestId,
             );

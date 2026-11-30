@@ -28,6 +28,8 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   const pharmacyAppId = get("JUNCTURA_PHARMACY_APP_ID") ?? (existsSync(pharmacyEnv) ? parseEnv(readFileSync(pharmacyEnv, "utf8")).JUNCTURA_APP_ID : undefined);
   const insuranceEnv = resolve(healthDir, ".junctura/demo/junctura-insurance.env");
   const insuranceAppId = get("JUNCTURA_INSURANCE_APP_ID") ?? (existsSync(insuranceEnv) ? parseEnv(readFileSync(insuranceEnv,"utf8")).JUNCTURA_APP_ID : undefined);
+  const unit = get("JUNCTURA_UNIT");
+  if (unit !== undefined && !/^[a-z][a-z0-9-]{1,63}$/.test(unit)) throw new Error("JUNCTURA_UNIT must be a directory unit id.");
   const cert = get("PROVIDER_TLS_CERT"), key = get("PROVIDER_TLS_KEY");
   const providerPort = Number(get("PROVIDER_PORT") ?? 8443);
   if (Boolean(cert) !== Boolean(key) || !Number.isInteger(providerPort) || providerPort < 1 || providerPort > 65535) throw new Error("Invalid provider TLS configuration");
@@ -36,7 +38,7 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
     junctura: baseUrl && clientId && clientSecret ? Object.freeze({ baseUrl, clientId, clientSecret }) : null,
     referralProviderAppId: providerAppId,
     appId: get("JUNCTURA_APP_ID"), healthDir, demoEnabled: get("HOSPITAL_DEMO") === "true",
-    issuer, webClientId, port, host: get("HOST") ?? "127.0.0.1",
+    issuer, webClientId, port, host: get("HOST") ?? "127.0.0.1", unit: unit || undefined,
     issuerInternal: (get("JUNCTURA_ISSUER_INTERNAL") ?? issuer).replace(/\/+$/, ""),
     accountsFile: resolve(healthDir, "seed/data/accounts.json"),
     subjectsFile: resolve(healthDir, ".junctura/demo/subjects.json"),
