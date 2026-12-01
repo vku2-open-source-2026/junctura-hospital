@@ -8,7 +8,7 @@
 
 ## Yêu cầu
 
-Node.js 24, Git; Docker/Compose để chạy Core. Hospital 0.2.0 cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
+Node.js 24, Git; Docker/Compose để chạy Core hoặc Hospital. Hospital 0.2.0 cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
 
 ## Chuẩn bị Core và Health
 
@@ -41,6 +41,16 @@ npm run dev
 
 Vite giữ cổng 5182 và proxy API sang backend 5192. Dừng bằng Ctrl+C.
 
+**Chạy bằng Docker.** Cần Docker, Junctura DX-OS 0.3.0 đang chạy ở máy bạn (`npm run local:up`) và junctura-health đã chạy `demo:setup`:
+
+```sh
+docker compose up --build
+```
+
+Mở <http://localhost:5182>. [`compose.yaml`](compose.yaml) dựng ảnh từ [`Dockerfile`](Dockerfile) (build nhiều giai đoạn, chạy bằng người dùng không phải root), gắn thư mục junctura-health ở chế độ chỉ đọc và trỏ tới DX-OS trên máy qua `host.docker.internal`; không có volume dữ liệu vì mọi bản ghi nằm trên Junctura DX-OS. Cổng chỉ mở trên loopback. Compose đọc `.env` cục bộ nếu có (xem [`.env.example`](.env.example)); đặt `JUNCTURA_HEALTH_DIR` nếu checkout Health nằm ở nơi khác. Không đặt secret trong compose.
+
+Cấu hình Docker mặc định không bật provider HTTPS (`prescription-verify`, `claim-verify`). Giữ nguyên [`compose.provider-demo.yaml`](compose.provider-demo.yaml) và dùng các lệnh `demo:provider:*` ở trên khi cần provider local; chứng chỉ TLS vẫn chuẩn bị theo tài liệu DX-OS. Luồng cấp cứu (`pre-visit-summary`, `allergy-list`) dùng provider Clinic qua Core như mô tả bên dưới, nên vẫn cần Clinic/provider HTTPS chạy ngoài container Hospital.
+
 ## Cấu hình
 
 | Biến | Mục đích |
@@ -55,7 +65,7 @@ Vite giữ cổng 5182 và proxy API sang backend 5192. Dừng bằng Ctrl+C.
 | HOSPITAL_STATIC_DIR | Thư mục build; mặc định web/dist |
 | JUNCTURA_UNIT | Tùy chọn: đơn vị dùng cho helper demo tạo đồng thuận `recipientUnit` |
 
-Biến môi trường ưu tiên hơn file env của Health. `.env` tại Hospital không tự được nạp: nếu dùng, chạy `node --env-file=.env server/main.mjs`. Tham khảo `.env.example`.
+Biến môi trường ưu tiên hơn file env của Health. Khi chạy trực tiếp bằng Node, `.env` tại Hospital không tự được nạp: nếu dùng, chạy `node --env-file=.env server/main.mjs`; `compose.yaml` đọc `.env` nếu có. Tham khảo `.env.example`.
 
 ## API hiện có
 
