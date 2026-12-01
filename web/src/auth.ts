@@ -8,6 +8,8 @@ export interface Session { accessToken: string; refreshToken?: string; idToken?:
 
 const SESSION_KEY = "hospital.session";
 const PENDING_KEY = "hospital.pending";
+const RENEW_BEFORE_MS = 30_000;
+let refreshInFlight: Promise<string | null> | undefined;
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const randomString = (bytes = 32) => base64url(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -81,21 +83,34 @@ export const loadSession = (): Session | null => {
     return null;
   }
 };
-export const saveSession = (session: Session) => sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-export const clearSession = () => { sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(PENDING_KEY); };
+export const saveSession = (session: Session) => {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  refreshInFlight = undefined;
+};
+export const clearSession = () => {
+  sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(PENDING_KEY);
+  refreshInFlight = undefined;
+};
 
 /** A usable access token, refreshed shortly before it expires; null when sign-in is needed again. */
 export async function freshAccessToken(settings: OidcSettings, now = Date.now()): Promise<string | null> {
   const session = loadSession();
   if (!session) return null;
-  if (session.expiresAt - now > 15_000) return session.accessToken;
-  if (!session.refreshToken) return null;
-  try {
-    const next = toSession(await requestToken(settings, { grant_type: "refresh_token", refresh_token: session.refreshToken }), now, session);
+  if (session.expiresAt - now > RENEW_BEFORE_MS) return session.accessToken;
+  const refreshToken = session.refreshToken;
+  if (!refreshToken) return null;
+  // Parallel API calls share a refresh so they cannot spend the same rotating token twice.
+  if (refreshInFlight) return refreshInFlight;
+  const refresh = requestToken(settings, { grant_type: "refresh_token", refresh_token: refreshToken }).then(token => {
+    if (refreshInFlight !== refresh) return null;
+    const next = toSession(token, now, session);
     saveSession(next);
     return next.accessToken;
-  } catch {
-    clearSession();
+  }).catch(() => {
+    if (refreshInFlight === refresh) clearSession();
     return null;
-  }
+  });
+  refreshInFlight = refresh;
+  return refresh;
 }

@@ -40,7 +40,7 @@ function claims(token) {
 }
 
 function expired(token, now) {
-  const exp = claims(token).exp;
+  const exp = claims(token)?.exp;
   return Number.isFinite(exp) && exp * 1000 <= now;
 }
 
@@ -62,6 +62,10 @@ export function createCoreAccess({ config, fetcher = fetch, now = Date.now, maxC
   function delegatedClient(subjectToken) {
     let delegated, pending;
     const exchange = async serviceToken => {
+      // The login token can expire while the SDK obtains its backend bearer.
+      if (expired(subjectToken, now())) {
+        throw Object.assign(new Error("invalid_token"), { status: 401, code: "invalid_token" });
+      }
       const response = await fetcher(new URL("/v1/token-exchange", base), {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
         headers: { authorization: `Bearer ${serviceToken}`, "content-type": "application/json" },
@@ -115,7 +119,7 @@ export function createCoreAccess({ config, fetcher = fetch, now = Date.now, maxC
     const cached = clients.get(subjectToken);
     if (cached && cached.until > at) return cached.client;
     const client = delegatedClient(subjectToken);
-    clients.set(subjectToken, { client, until: Math.min(expired(subjectToken, at) ? at : at + 300_000, at + 300_000) });
+    clients.set(subjectToken, { client, until: expired(subjectToken, at) ? at : at + 300_000 });
     while (clients.size > maxClients) clients.delete(clients.keys().next().value);
     return client;
   }

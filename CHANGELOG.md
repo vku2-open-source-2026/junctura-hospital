@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Refresh login tokens 30 seconds early for referral lookups and return `401 invalid_token` before exchanging an expired token.
+
 ## [0.2.1] - 2026-12-01
 
 - Add a multi-stage, non-root Docker image and a loopback Compose service on port 5182.
