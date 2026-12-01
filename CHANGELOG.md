@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-01
+
 - Add a multi-stage, non-root Docker image and a loopback Compose service on port 5182.
 
 ## [0.2.0] - 2026-12-01

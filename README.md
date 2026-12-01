@@ -8,7 +8,7 @@
 
 ## Yêu cầu
 
-Node.js 24, Git; Docker/Compose để chạy Core hoặc Hospital. Hospital 0.2.0 cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
+Node.js 24, Git; Docker/Compose để chạy Core hoặc Hospital. Hospital 0.2.1 cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
 
 ## Chuẩn bị Core và Health
 
