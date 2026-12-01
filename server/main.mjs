@@ -32,11 +32,14 @@ try {
   const verifier = createVerifier({ issuer: config.issuer, keysBase: config.issuerInternal, clientId: config.webClientId });
   const core = createCoreAccess({ config });
   const junctura = core.client;
-  const lookupReferral = createReferralLookup({ junctura, providerAppId: config.referralProviderAppId });
+  // Capability lookups run on the enrolled backend in the app-wide scope, under the
+  // consent the patient gave to Hospital; records stay on the physician's delegated bearer.
+  const capabilities = core.service ?? junctura;
+  const lookupReferral = createReferralLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId });
   const admissions = createAdmissions({ junctura, appId: config.appId, facility: config.facility, lookupReferral });
-  const examinations = createExaminations({ junctura, admissions, lookupSummary: createPrevisitLookup({ junctura, providerAppId: config.referralProviderAppId }) });
-  const prescriptions = createPrescriptions({ junctura, examinations, catalog: await loadPrescriptionCatalog(config.healthDir), lookupAllergies: createAllergyLookup({ junctura, providerAppId: config.referralProviderAppId }) });
-  const emergency = createEmergency({junctura,appId:config.appId,providerAppId:config.referralProviderAppId,lookups:{"pre-visit-summary":createPrevisitLookup({junctura,providerAppId:config.referralProviderAppId}),"allergy-list":createAllergyLookup({junctura,providerAppId:config.referralProviderAppId})}});
+  const examinations = createExaminations({ junctura, admissions, lookupSummary: createPrevisitLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId }) });
+  const prescriptions = createPrescriptions({ junctura, examinations, catalog: await loadPrescriptionCatalog(config.healthDir), lookupAllergies: createAllergyLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId }) });
+  const emergency = createEmergency({junctura,appId:config.appId,providerAppId:config.referralProviderAppId,lookups:{"pre-visit-summary":createPrevisitLookup({junctura:capabilities,providerAppId:config.referralProviderAppId}),"allergy-list":createAllergyLookup({junctura:capabilities,providerAppId:config.referralProviderAppId})}});
   const emergencyExample = config.demoEnabled ? emergencyDemo(config.healthDir,subjects) : undefined;
   const costs = createCosts({junctura,examinations});
   const provider = startPrescriptionProvider(config, junctura, prescriptions, costs);

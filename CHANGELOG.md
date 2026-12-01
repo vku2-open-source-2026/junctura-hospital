@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Run capability lookups on the enrolled backend in the app-wide scope so a unit-partitioned Hospital can read referrals, pre-visit summaries and allergies.
 - Refresh login tokens 30 seconds early for referral lookups and return `401 invalid_token` before exchanging an expired token.
 
 ## [0.2.1] - 2026-12-01
