@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Add a multi-stage, non-root Docker image and a loopback Compose service on port 5182.
+
 ## [0.2.0] - 2026-12-01
 
 - Requires Junctura DX-OS 0.3.0. The earlier 0.1.0 version numbers were never tagged or released; this is the first Hospital release.
