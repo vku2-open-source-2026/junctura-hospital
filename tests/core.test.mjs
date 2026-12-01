@@ -7,7 +7,7 @@ import { createCoreAccess, isCoreError } from "../server/core.mjs";
 const baseUrl = "https://core.example.test";
 const key = "11111111-1111-4111-8111-111111111111";
 
-function fixture({ exchangeStatus = 200, exchangeCode = "not_assigned_to_app", serviceToken = "service-token" } = {}) {
+function fixture({ exchangeStatus = 200, exchangeCode = "not_assigned_to_app", serviceToken = "service-token", now } = {}) {
   const calls = [];
   const fetcher = async (input, init = {}) => {
     const url = new URL(input);
@@ -22,7 +22,7 @@ function fixture({ exchangeStatus = 200, exchangeCode = "not_assigned_to_app", s
     }
     return Response.json({ id: url.pathname.split("/").at(-1), items: [] });
   };
-  const core = createCoreAccess({ config: { junctura: { baseUrl, clientId: "health-hospital", clientSecret: "private" } }, fetcher });
+  const core = createCoreAccess({ config: { junctura: { baseUrl, clientId: "health-hospital", clientSecret: "private" } }, fetcher, now });
   return { core, calls };
 }
 
@@ -63,4 +63,16 @@ test("delegation refusals fail closed instead of keeping backend authority", asy
   const pinned = fixture({ exchangeStatus: 403, exchangeCode: "not_assigned_to_app", serviceToken: `header.${payload}.signature` });
   await assert.rejects(pinned.core.runAsUser("login-token", () => pinned.core.client.getRecord("notes", "one")),
     error => error.status === 403 && error.code === "not_assigned_to_app" && isCoreError(error));
+});
+
+test("a login token that expires during a request is refused before token exchange", async () => {
+  let now = 100_000;
+  const { core, calls } = fixture({ now: () => now });
+  const payload = Buffer.from(JSON.stringify({ exp: 101 })).toString("base64url");
+  await assert.rejects(core.runAsUser(`header.${payload}.signature`, async () => {
+    await core.client.request("/v1/capabilities");
+    now = 101_000;
+    return core.client.getRecord("notes", "one");
+  }), error => isCoreError(error) && error.status === 401 && error.code === "invalid_token");
+  assert.equal(calls.some(call => call.path === "/v1/token-exchange" || call.path.startsWith("/v2/data/")), false);
 });

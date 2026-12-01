@@ -35,6 +35,8 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
         const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
         if (!token) throw new AuthError("sign in required");
         const claims = await verifier(token[1]);
+        // Keycloak can reject an expired token that passed the verifier's clock tolerance.
+        if (!Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) return send(401, { error: "invalid_token" });
         const user = staffIdentity(staff, claims);
         if (!user) return send(403, { error: "forbidden" });
         const handleApi = async () => {
@@ -127,7 +129,9 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
       if (res.destroyed) return;
       if (isCoreError(error)) return send(error.status, { error: error.code });
       if (error instanceof ReferralError || error instanceof AdmissionError || error instanceof ExaminationError || error instanceof PrescriptionError || error instanceof CostError) return send(error.status, { error: error.code, ...(error.check ? {check: error.check} : {}) });
-      if (error instanceof AuthError) return send(401, { error: "sign_in_required" });
+      if (error instanceof AuthError) {
+        return send(401, { error: error.message === "token expired" ? "invalid_token" : "sign_in_required" });
+      }
       return send(503, { error: "identity_unavailable" });
     }
   };
