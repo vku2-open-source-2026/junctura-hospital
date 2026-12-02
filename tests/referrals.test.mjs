@@ -76,3 +76,15 @@ test("refuses invalid output, wrong referral, unknown urgency and invalid dates"
 test("missing Core configuration fails explicitly", async () => {
   await assert.rejects(createReferralLookup({ junctura: null })(input), { code: "referrals_not_configured" });
 });
+test("asks once more when the first answer misses Core's deadline, and only once", async () => {
+  const states = [{ state: "outcome_unknown", error: "execution_deadline_expired" }, { state: "succeeded", output }];
+  const { lookup, calls } = fixture({ waitForExecution: async () => states.shift() });
+  assert.deepEqual((await lookup(input)).referral, output);
+  assert.equal(calls.filter(call => call[0] === "execute").length, 2);
+  const again = fixture({ waitForExecution: async () => ({ state: "outcome_unknown" }) });
+  await assert.rejects(again.lookup(input), { code: "referral_provider_failed" });
+  assert.equal(again.calls.filter(call => call[0] === "execute").length, 2);
+  const failed = fixture({ waitForExecution: async () => ({ state: "failed", error: "provider_failed" }) });
+  await assert.rejects(failed.lookup(input), { code: "referral_provider_failed" });
+  assert.equal(failed.calls.filter(call => call[0] === "execute").length, 1);
+});

@@ -42,11 +42,18 @@ export function createReferralLookup({ junctura, providerAppId, now = () => new 
       }
       if (!selected) throw new ReferralError(403, "referral_capability_unavailable");
       signal?.throwIfAborted();
-      const execution = await junctura.execute({ kind: "capability", capability: {
-        capabilityId: selected.capabilityId, version: selected.version, manifestDigest: selected.digest,
-      } }, { referralId }, undefined, { purpose: "referral_intake", dataSubject: patientSubject });
-      if (!uuid.test(execution.executionId ?? "")) throw new ReferralError(502, "invalid_core_response");
-      const result = await junctura.waitForExecution(execution.executionId, { timeoutMs: 20000, intervalMs: 500, signal });
+      // A read-only lookup: when the provider's first answer after an idle spell
+      // misses Core's deadline (outcome_unknown), ask once more.
+      let execution, result;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        signal?.throwIfAborted();
+        execution = await junctura.execute({ kind: "capability", capability: {
+          capabilityId: selected.capabilityId, version: selected.version, manifestDigest: selected.digest,
+        } }, { referralId }, undefined, { purpose: "referral_intake", dataSubject: patientSubject });
+        if (!uuid.test(execution.executionId ?? "")) throw new ReferralError(502, "invalid_core_response");
+        result = await junctura.waitForExecution(execution.executionId, { timeoutMs: 20000, intervalMs: 500, signal });
+        if (result.state !== "outcome_unknown") break;
+      }
       if (result.state !== "succeeded") {
         if (result.error === "subject_consent_required") throw new ReferralError(403, "subject_consent_required");
         if (result.state === "timed_out") throw new ReferralError(504, "referral_timeout");
