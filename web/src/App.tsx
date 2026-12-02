@@ -21,7 +21,7 @@ const pages = [
   { id: "emergency", label: "Cấp cứu", icon: ShieldAlert, description: "Truy cập khẩn cấp có lý do và được hậu kiểm." },
   { id: "prescriptions", label: "Đơn thuốc", icon: Pill, description: "Đơn thuốc và trạng thái xác minh." },
   { id: "costs", label: "Chi phí", icon: Receipt, description: "Hồ sơ chi phí và xác minh cho bảo hiểm." },
-  { id: "audit", label: "Nhật ký", icon: ScrollText, description: "Các lần trao đổi dữ liệu qua Junctura." },
+  { id: "audit", label: "Lần chia sẻ dữ liệu", icon: ScrollText, description: "Những lần bệnh viện xin hoặc nhận dữ liệu qua Junctura." },
 ];
 const nav: NavGroup[] = [{ label: "Không gian bệnh viện", items: pages.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon aria-hidden className="size-4" /> })) }];
 type State = { kind: "loading" } | { kind: "signed-out"; message?: string } | { kind: "forbidden" } | { kind: "error" } | { kind: "ready"; me: Me };

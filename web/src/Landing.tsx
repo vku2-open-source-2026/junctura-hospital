@@ -1,43 +1,56 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { LandingPage, PreviewFrame, Badge } from "@junctura/health-ui";
+import { AlertBanner, Badge, LandingPage, PreviewFrame, StatStrip } from "@junctura/health-ui";
 import { ClipboardList, ShieldCheck, Stethoscope } from "lucide-react";
 
+/** A small, fictional picture of the queue screen (no real patient data). */
+const HeroPicture = () => (
+  <PreviewFrame label="Minh hoạ màn hình Hôm nay của Hospital" title="Hospital · Hôm nay">
+    <div className="space-y-3">
+      <StatStrip items={[
+        { label: "Chờ tiếp nhận", value: 3, tone: "warn" }, { label: "Đang chờ khám", value: 7 },
+        { label: "Đơn chờ xác minh", value: 2 }, { label: "Hồ sơ chi phí", value: 4 },
+      ]} />
+      <AlertBanner level="warning" title="1 phiếu chuyển tuyến mới từ trạm y tế">Tóm tắt hồ sơ và dị ứng đã sẵn sàng trước khi khám.</AlertBanner>
+      <div className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
+        <span className="font-medium">Trần Thị Bình</span><Badge tone="warn">Chờ tiếp nhận</Badge>
+      </div>
+    </div>
+  </PreviewFrame>
+);
+
+const SOURCE = "https://github.com/vku2-open-source-2026/junctura-hospital";
+
 export function Landing({ onSignIn }: { onSignIn: () => void }) {
-  return <LandingPage product="Hospital" badge="Bệnh viện · Bản demo"
+  return <LandingPage product="Hospital" badge="Bệnh viện"
     headline="Kết nối thông tin, tiếp nối chăm sóc"
-    lead="Không gian làm việc dành cho bác sĩ và nhân viên tiếp nhận trong hệ sinh thái Junctura Health."
-    note="Đã có đăng nhập, tiếp nhận chuyển tuyến và hàng đợi qua Junctura. Đã có xem tóm tắt trước khám, ghi nhận khám và kê đơn có kiểm tra dị ứng. Đã có truy cập dữ liệu cấp cứu có lý do; đã có lập hồ sơ chi phí và xác minh tối thiểu cho bảo hiểm. Chỉ dùng dữ liệu giả lập."
+    lead="Tiếp nhận người bệnh chuyển từ trạm y tế, xem tóm tắt hồ sơ và dị ứng trước khi khám, ghi nhận khám, kê đơn và lập hồ sơ chi phí cho bảo hiểm."
+    note="Dữ liệu trong bản demo là dữ liệu giả lập."
     onSignIn={onSignIn}
-    hero={<PreviewFrame label="Các bước dự kiến của Hospital" title="Hospital · Hướng phát triển">
-      <div className="space-y-4"><Badge>Đang xây dựng</Badge>
-        <p className="text-lg font-semibold text-ink">Tiếp nhận → Khám → Theo dõi</p>
-        <p className="text-sm text-ink-2">Dữ liệu từ trạm y tế được trao đổi qua Junctura theo quyền và đồng thuận.</p>
-      </div></PreviewFrame>}
-    benefits={{ title: "Hướng tới một ca khám có đủ thông tin", items: [
-      { icon: <ClipboardList className="size-5" />, title: "Tiếp nhận có nguồn", text: "Tra cứu phiếu chuyển tuyến, hiển thị nguồn và ngày phát hành của hồ sơ nhận từ trạm." },
-      { icon: <Stethoscope className="size-5" />, title: "Thấy rõ trạng thái dị ứng", text: "Phân biệt dữ liệu chưa ghi nhận, không xem được và dị ứng đã xác nhận." },
-      { icon: <ShieldCheck className="size-5" />, title: "Trao đổi có kiểm soát", text: "Định danh, đồng thuận và nhật ký trao đổi do Junctura DX-OS cung cấp." },
+    hero={<HeroPicture />}
+    benefits={{ title: "Một ca khám có đủ thông tin", items: [
+      { icon: <ClipboardList className="size-5" />, title: "Tiếp nhận có nguồn", text: "Phiếu chuyển tuyến ghi rõ trạm gửi và ngày lập, không phải hỏi lại người bệnh." },
+      { icon: <Stethoscope className="size-5" />, title: "Thấy rõ dị ứng", text: "Phân biệt chưa ghi nhận, không được xem và dị ứng đã xác nhận trước khi kê đơn." },
+      { icon: <ShieldCheck className="size-5" />, title: "Trao đổi có kiểm soát", text: "Chỉ xem dữ liệu của trạm khi người bệnh đồng ý. Mỗi lần xem đều được ghi lại." },
     ] }}
-    steps={{ title: "Kết nối qua nền tảng chung", items: [
-      { title: "Đăng nhập Junctura", text: "Mật khẩu chỉ nhập trên trang định danh Junctura." },
-      { title: "Kiểm tra quyền Hospital", text: "Máy chủ chỉ cho tài khoản bác sĩ đã được cấu hình vào không gian làm việc." },
-      { title: "Phát triển nghiệp vụ từng bước", text: "Tiếp nhận, ghi nhận khám, kê đơn và truy cập cấp cứu đã có; chi phí đã có trong bản demo." },
+    steps={{ title: "Một ca khám trong ba bước", items: [
+      { title: "Tiếp nhận", text: "Mở phiếu chuyển tuyến, xác nhận người bệnh và đưa vào hàng đợi." },
+      { title: "Khám và kê đơn", text: "Xem tóm tắt từ trạm, ghi nhận khám, kê đơn có kiểm tra dị ứng." },
+      { title: "Lập hồ sơ chi phí", text: "Gửi hồ sơ chi phí tối thiểu để bảo hiểm đối chiếu." },
     ] }}
     audiences={{ title: "Dành cho đội ngũ bệnh viện", items: [
       { title: "Bác sĩ", text: "Theo dõi người bệnh trong ca khám, biết dữ liệu đến từ đâu." },
-      { title: "Nhân viên tiếp nhận", text: "Hiện bác sĩ thực hiện tiếp nhận; vai trò nhân viên riêng sẽ được bổ sung sau." },
+      { title: "Nhân viên tiếp nhận", text: "Mở phiếu chuyển tuyến và sắp xếp hàng đợi khám." },
     ] }}
-    trust={{ title: "Dùng chung dịch vụ Junctura", items: [
-      { title: "Không lưu mật khẩu", text: "Ứng dụng dùng đăng nhập OIDC và PKCE." },
-      { title: "Không gọi trực tiếp Clinic", text: "Trao đổi liên ứng dụng sẽ tuân hợp đồng năng lực Health qua Core." },
-      { title: "Mã nguồn mở", text: "Apache-2.0; đóng góp qua Issue và Pull Request." },
+    trust={{ title: "Riêng tư là mặc định", items: [
+      { title: "Đăng nhập qua Junctura", text: "Mật khẩu chỉ nhập trên trang của Junctura, Hospital không lưu mật khẩu." },
+      { title: "Không gọi thẳng ứng dụng khác", text: "Mọi trao đổi với trạm y tế, nhà thuốc và bảo hiểm đi qua Junctura." },
+      { title: "Mã nguồn mở", text: "Giấy phép Apache-2.0, kiểm tra được từng dòng." },
     ] }}
-    faq={{ title: "Trước khi bắt đầu", items: [
-      { q: "Bản này đã dùng để khám bệnh chưa?", a: "Chưa. Bản demo có đăng nhập, tra cứu phiếu, xác nhận tiếp nhận và gọi vào khám; có xem tóm tắt và lưu ghi nhận khám giả lập. Chưa dùng để điều trị thực tế." },
-      { q: "Ai có thể đăng nhập?", a: "Tài khoản physician thuộc Hospital trong môi trường Health demo đã cấu hình." },
+    faq={{ title: "Câu hỏi thường gặp", items: [
+      { q: "Bản này đã dùng để khám bệnh thật chưa?", a: "Chưa. Đây là bản demo với dữ liệu giả lập, không dùng để điều trị thực tế." },
+      { q: "Ai đăng nhập được?", a: "Chỉ tài khoản bác sĩ và nhân viên bệnh viện do đơn vị cấp trên Junctura." },
     ] }}
-    cta={{ title: "Mở không gian Hospital", lead: "Dùng tài khoản Junctura được cấp cho bệnh viện." }}
-    footer={{ links: [{ label: "Mã nguồn", href: "https://github.com/vku2-open-source-2026/junctura-hospital" },
-      { label: "Tài liệu Health", href: "https://github.com/vku2-open-source-2026/junctura-health" }] }} />;
+    cta={{ title: "Sẵn sàng cho ca khám hôm nay?", lead: "Đăng nhập bằng tài khoản Junctura của bệnh viện." }}
+    footer={{ links: [{ label: "Mã nguồn", href: SOURCE }, { label: "Báo lỗi", href: `${SOURCE}/issues` }] }} />;
 }
