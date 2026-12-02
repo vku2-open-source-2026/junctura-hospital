@@ -85,6 +85,6 @@ export function App() {
   if (state.kind === "forbidden") return <main className="space-y-4 p-6"><PermissionState title="Bạn chưa có quyền vào Hospital">Liên hệ quản trị viên để kiểm tra tài khoản bác sĩ của bệnh viện.</PermissionState><div className="text-center"><Button onClick={signOut}>Đăng xuất để đổi tài khoản</Button></div></main>;
   if (state.kind === "ready" && config) return <Workspace me={state.me} facility={config.facility} onSignOut={signOut} settings={config} demoEnabled={config.demoEnabled} />;
   if (!signInPage) return <Landing onSignIn={() => setSignInPage(true)} />;
-  return <SignInPage product="Hospital" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
+  return <SignInPage signInLabel="Đăng nhập" product="Hospital" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
     note="Mật khẩu chỉ nhập trên trang Junctura." onSignIn={signIn} onBack={() => setSignInPage(false)} />;
 }
