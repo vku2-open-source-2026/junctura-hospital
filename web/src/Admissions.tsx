@@ -7,7 +7,8 @@ import type { OidcSettings } from "./auth";
 import { ReferralFailure } from "./ReferralFailure";
 export function AdmissionFailure({ error }: { error: unknown }) {
   const code = error instanceof ApiError ? error.code : "admissions_unavailable";
-  if (["subject_consent_required", "referral_access_denied", "sign_in_required"].includes(code)) return <ReferralFailure code={code} />;
+  if (["subject_consent_required", "referral_access_denied", "sign_in_required", "invalid_token"].includes(code)) return <ReferralFailure code={code} />;
+  if (error instanceof ApiError && error.status === 401) return <ReferralFailure code="sign_in_required" />;
   if (error instanceof ApiError && error.status === 403) return <PermissionState>Liên hệ quản trị viên để kiểm tra quyền bệnh viện.</PermissionState>;
   const message = code === "invalid_admission" ? "Nhập tên, kiểm tra năm sinh và xác nhận đã đối chiếu đúng người bệnh."
     : code === "wrong_destination" ? "Phiếu không ghi bệnh viện này là nơi nhận. Liên hệ đơn vị chuyển tuyến để đối chiếu."
@@ -49,7 +50,7 @@ export function AdmissionForm({ settings, result, suggested, onShowQueue }: { se
       </div>
       <label className="flex items-start gap-2 text-sm text-ink"><input type="checkbox" checked={checked} required disabled={busy} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu mã người bệnh và phiếu chuyển tuyến với đúng người đang tiếp nhận.</label>
       <p className="text-sm text-muted">Bệnh viện kiểm tra lại quyền xem phiếu trước khi tạo lượt mới. Thao tác sẽ lưu thông tin tối thiểu vào Core và tạo quy trình chờ gọi vào khám.</p>
-      <Button type="submit" disabled={!checked || !name.trim() || busy}>{busy ? "Đang xác nhận…" : "Xác nhận tiếp nhận"}</Button>
+      <Button type="submit" loading={busy} disabled={!checked || !name.trim() || busy}>{busy ? "Đang xác nhận…" : "Xác nhận tiếp nhận"}</Button>
     </form>
     {error ? <AdmissionFailure error={error} /> : null}
   </Section>;

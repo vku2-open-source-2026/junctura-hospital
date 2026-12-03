@@ -39,6 +39,16 @@ const labels = {
 export function EmergencyFailure({ error }: { error: unknown }) {
   const code = error instanceof ApiError ? error.code : "emergency_unavailable";
   if (
+    code === "sign_in_required" ||
+    code === "invalid_token" ||
+    (error instanceof ApiError && error.status === 401)
+  )
+    return (
+      <PermissionState title="Phiên đăng nhập đã hết hạn">
+        Đăng nhập lại để tiếp tục.
+      </PermissionState>
+    );
+  if (
     code === "summary_access_denied" ||
     code === "summary_capability_unavailable" ||
     code === "emergency_owner_required" ||
@@ -46,13 +56,13 @@ export function EmergencyFailure({ error }: { error: unknown }) {
   )
     return (
       <PermissionState title="Chưa có quyền truy cập cấp cứu">
-        Cấp cứu vẫn cần quyền Hospital và quyền gọi năng lực từ trạm. Liên hệ
+        Cấp cứu vẫn cần quyền Hospital và quyền xem dữ liệu từ trạm. Liên hệ
         quản trị viên; không thay đổi đồng thuận để vượt lỗi này.
       </PermissionState>
     );
   const message =
     code === "emergency_review_backlog"
-      ? "Core đã chạm giới hạn 5 lần cấp cứu chưa hậu kiểm của Hospital. Quản trị viên cần rà soát trong DX-OS trước khi tạo yêu cầu mới."
+      ? "Core đã chạm giới hạn 5 lần cấp cứu chưa hậu kiểm của Hospital. Quản trị viên cần rà soát trước khi tạo yêu cầu mới."
       : code === "invalid_emergency_access"
         ? "Đối chiếu mã người bệnh, chọn đúng dữ liệu và nhập lý do 10–500 ký tự, không có ký tự điều khiển."
         : code === "emergency_request_closed"
@@ -61,7 +71,7 @@ export function EmergencyFailure({ error }: { error: unknown }) {
             ? "Mã yêu cầu đã gắn với nội dung khác. Không tự đổi người bệnh hoặc lý do để gửi lại cùng mã."
             : code === "emergency_capacity_reached"
               ? "Môi trường demo đã chạm giới hạn 100 yêu cầu. Liên hệ quản trị viên."
-              : "Chưa xác nhận được kết quả. Core có thể đã ghi nhận yêu cầu. Kiểm tra lịch sử hoặc thử lại cùng yêu cầu, không bấm tạo liên tục.";
+              : "Chưa xác nhận được kết quả. Yêu cầu có thể đã được ghi nhận. Kiểm tra lịch sử hoặc thử lại cùng yêu cầu, không bấm tạo liên tục.";
   return (
     <ErrorState title="Chưa hoàn tất truy cập cấp cứu">{message}</ErrorState>
   );
@@ -124,7 +134,7 @@ export function Emergency({
         setBusy(false);
         setIdentity(false);
         setNotice(
-          "Đã đóng màn xem sau thời hạn 5 phút. Nhật ký và hậu kiểm Core vẫn được giữ.",
+          "Đã đóng màn xem sau thời hạn 5 phút. Nhật ký và hậu kiểm của nền tảng vẫn được giữ.",
         );
         setRefresh((v) => v + 1);
       },
@@ -181,10 +191,11 @@ export function Emergency({
   }
   function confirm(reason: string) {
     setDialog(false);
+    const justification = reason.replace(/\r?\n+/g, " ").trim();
     if (
-      [...reason.trim()].length < 10 ||
-      [...reason.trim()].length > 500 ||
-      /[\u0000-\u001f\u007f]/u.test(reason)
+      [...justification].length < 10 ||
+      [...justification].length > 500 ||
+      /[\u0000-\u001f\u007f]/u.test(justification)
     ) {
       setError(new ApiError(400, "invalid_emergency_access"));
       return;
@@ -193,7 +204,7 @@ export function Emergency({
       operationId: crypto.randomUUID(),
       patientSubject: subject.trim().toLowerCase(),
       capability,
-      justification: reason.trim(),
+      justification,
       identityConfirmed: true,
       confirmed: true,
     });
@@ -215,13 +226,13 @@ export function Emergency({
         await endEmergency(settings, input.operationId);
       } catch {
         setNotice(
-          "Đã xóa dữ liệu khỏi màn xem nhưng chưa xác nhận đóng yêu cầu trên server. Yêu cầu cũ tự hết thời hạn sau 5 phút; nhật ký Core không bị xóa.",
+          "Đã xóa dữ liệu khỏi màn xem nhưng chưa xác nhận đóng yêu cầu trên máy chủ. Yêu cầu cũ tự hết thời hạn sau 5 phút; nhật ký không bị xóa.",
         );
       }
     setRefresh((v) => v + 1);
   }
   return (
-    <div className="space-y-6 [&_h1]:whitespace-normal [&_h1]:overflow-visible [&_h1]:text-clip">
+    <div className="space-y-6">
       {active && (
         <div className="sticky top-[var(--jh-topbar,0px)] z-30 bg-app">
           <div className="max-h-48 overflow-y-auto">
@@ -363,8 +374,8 @@ export function Emergency({
         <>
           <p className="text-sm text-muted">
             Dữ liệu cấp cứu chỉ hiển thị trong màn này, tối đa 5 phút cho yêu
-            cầu hiện tại. Kết thúc hoặc đổi tab sẽ bỏ nội dung đang xem; không
-            xóa nhật ký Core.
+            cầu hiện tại. Kết thúc hoặc chuyển mục sẽ bỏ nội dung đang xem;
+            không xóa nhật ký hệ thống.
           </p>
           {value.capability === "pre-visit-summary" ? (
             <SummaryDetails
@@ -378,11 +389,13 @@ export function Emergency({
             />
           ) : (
             <Section title="Danh sách dị ứng từ trạm">
-              <SourceBadge source="Clinic" />
-              <StaleNotice
-                updatedAt={value.summary.updatedAt}
-                maxAgeDays={365}
-              />
+              <div className="flex flex-wrap gap-2">
+                <SourceBadge source="Trạm y tế" />
+                <StaleNotice
+                  updatedAt={value.summary.updatedAt}
+                  maxAgeDays={365}
+                />
+              </div>
               <p className="text-sm text-muted">
                 Nhận lúc {formatDateTime(value.receivedAt)}. Năng lực này không
                 trả họ tên, năm sinh hoặc giới.
@@ -394,6 +407,32 @@ export function Emergency({
                     .map((v) => `${v.substance}: ${v.reaction}`)
                     .join("; ")}
                 </AlertBanner>
+              )}
+              {value.summary.allergyState === "recorded" &&
+              value.summary.allergies.length > 0 ? (
+                <ul className="space-y-2 text-sm">
+                  {value.summary.allergies.map((v, i) => (
+                    <li
+                      key={`${v.substance}-${i}`}
+                      className="rounded-lg border border-line bg-surface px-4 py-2.5"
+                    >
+                      <span className="font-medium text-ink">
+                        {v.substance}
+                      </span>{" "}
+                      ·{" "}
+                      {{ mild: "Nhẹ", moderate: "Vừa", severe: "Nặng" }[
+                        v.severity
+                      ] ?? v.severity}{" "}
+                      · {v.reaction}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-2">
+                  {value.summary.allergyState === "none-known"
+                    ? "Trạm ghi nhận người bệnh hiện chưa có dị ứng đã biết."
+                    : "Trạm chưa ghi nhận thông tin dị ứng."}
+                </p>
               )}
             </Section>
           )}
@@ -427,15 +466,15 @@ function EmergencyHistory({
     return () => c.abort();
   }, [settings.issuer, settings.clientId, refresh, attempt]);
   const states: Record<string, string> = {
-    accepted: "Core đã nhận",
+    accepted: "Hệ thống đã nhận",
     running: "Đang thực hiện",
     succeeded: "Đã trả dữ liệu",
     failed: "Thực hiện không thành công",
     timed_out: "Hết thời gian thực hiện",
     auth_required: "Cần kiểm tra quyền",
     outcome_unknown: "Chưa rõ kết quả",
-    unavailable: "Chưa đọc được trạng thái Core",
-    unlinked: "Chưa xác nhận tác vụ Core",
+    unavailable: "Chưa đọc được trạng thái",
+    unlinked: "Chưa xác nhận tác vụ",
   };
   const reviews: Record<string, string> = {
     pending: "Chờ hậu kiểm",
@@ -445,7 +484,7 @@ function EmergencyHistory({
   return (
     <Section
       title="Yêu cầu cấp cứu của Hospital"
-      description="Chỉ mục yêu cầu lưu trên Core, trạng thái thực hiện đối chiếu với Core. Đây không thay thế nhật ký bảo vệ hoặc quyết định hậu kiểm của nền tảng."
+      description="Danh sách yêu cầu và trạng thái thực hiện đối chiếu với nền tảng. Đây không thay thế nhật ký bảo vệ hoặc quyết định hậu kiểm."
     >
       <Button variant="secondary" onClick={() => setAttempt((v) => v + 1)}>
         Làm mới yêu cầu cấp cứu
@@ -457,12 +496,12 @@ function EmergencyHistory({
       ) : (
         <>
           <p className="text-sm text-muted">
-            Core giới hạn 5 lần truy cập chưa hậu kiểm cho Hospital.{" "}
+            Hệ thống giới hạn 5 lần truy cập chưa hậu kiểm cho Hospital.{" "}
             {value.reviewVisibility === "administrator"
-              ? "Kết quả hậu kiểm chỉ dành cho quản trị viên có quyền trong DX-OS."
+              ? "Kết quả hậu kiểm chỉ dành cho quản trị viên có quyền."
               : value.reviewVisibility === "unavailable"
-                ? "Chưa đọc được kết quả hậu kiểm từ Core."
-                : "Kết quả hậu kiểm dưới đây do Core cung cấp."}
+                ? "Chưa đọc được kết quả hậu kiểm."
+                : "Kết quả hậu kiểm dưới đây do nền tảng cung cấp."}
           </p>
           {value.items.length === 0 ? (
             <EmptyState title="Chưa có yêu cầu cấp cứu">
@@ -484,11 +523,11 @@ function EmergencyHistory({
                     {v.patientSubject}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Badge>{states[v.state] ?? "Cần đối chiếu Core"}</Badge>
+                    <Badge>{states[v.state] ?? "Cần đối chiếu trạng thái"}</Badge>
                     <Badge>
                       {v.reviewState
                         ? (reviews[v.reviewState] ?? "Cần đối chiếu hậu kiểm")
-                        : "Quản trị viên hậu kiểm trên Core"}
+                        : "Quản trị viên hậu kiểm"}
                     </Badge>
                     {v.endedAt && <Badge>Đã đóng yêu cầu tại Hospital</Badge>}
                   </div>
@@ -497,7 +536,7 @@ function EmergencyHistory({
                   </p>
                   {v.executionId && (
                     <p className="break-all font-mono text-xs text-muted">
-                      Tác vụ Core: {v.executionId}
+                      Mã tác vụ: {v.executionId}
                     </p>
                   )}
                 </li>
@@ -506,7 +545,7 @@ function EmergencyHistory({
           )}
           {value.atCapacity && (
             <AlertBanner level="notice" title="Đã chạm giới hạn demo">
-              Không tạo yêu cầu mới khi chỉ mục có 100 bản ghi.
+              Không tạo yêu cầu mới khi đã có 100 bản ghi.
             </AlertBanner>
           )}
         </>
