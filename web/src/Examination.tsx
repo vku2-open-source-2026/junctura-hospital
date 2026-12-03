@@ -15,7 +15,6 @@ import {
   StaleNotice,
   TextAreaField,
   TextField,
-  Timeline,
   formatDate,
   formatDateTime,
 } from "@junctura/health-ui";
@@ -43,7 +42,11 @@ export function ExaminationFailure({ error }: { error: unknown }) {
         cấp, bấm tải lại tóm tắt.
       </PermissionState>
     );
-  if (code === "sign_in_required")
+  if (
+    code === "sign_in_required" ||
+    code === "invalid_token" ||
+    (error instanceof ApiError && error.status === 401)
+  )
     return (
       <PermissionState title="Phiên đăng nhập đã hết hạn">
         Đăng nhập lại để tiếp tục.
@@ -224,7 +227,7 @@ function ExamPatient({
   }
   const admission = value?.admission;
   return (
-    <div className="space-y-6 [&_h1]:whitespace-normal [&_h1]:overflow-visible [&_h1]:text-clip">
+    <div className="space-y-6">
       <Button variant="secondary" onClick={onBack}>
         Chọn người bệnh khác
       </Button>
@@ -271,7 +274,7 @@ function ExamPatient({
             title="Tóm tắt trước khám từ trạm"
             description="Mục đích điều trị. Junctura kiểm tra quyền, đồng thuận và ghi nhật ký mỗi lần tải."
           >
-            <Button onClick={() => void loadSummary()} disabled={loading}>
+            <Button loading={loading} onClick={() => void loadSummary()} disabled={loading}>
               {loading
                 ? "Đang tải tóm tắt…"
                 : summary
@@ -317,14 +320,28 @@ function ExamPatient({
                 lấy từ trạm.
               </EmptyState>
             ) : (
-              <Timeline
-                label="Các ghi nhận khám tại bệnh viện"
-                items={value.notes.map((note) => ({
-                  id: note.id,
-                  time: note.createdAt,
-                  title: `${note.createdBy.displayName} · ${note.diagnosis.name}`,
-                  description: (
-                    <><dl className="space-y-2 whitespace-pre-wrap break-words">
+              <ol
+                aria-label="Các ghi nhận khám tại bệnh viện"
+                className="relative space-y-5 border-l border-line pl-5"
+              >
+                {value.notes.map((note) => (
+                  <li key={note.id} className="relative space-y-2">
+                    <span
+                      aria-hidden
+                      className="absolute -left-[25px] top-1.5 size-2.5 rounded-full bg-brand ring-4 ring-surface"
+                    />
+                    <div>
+                      <time
+                        dateTime={note.createdAt}
+                        className="block text-xs text-muted"
+                      >
+                        {formatDateTime(note.createdAt)}
+                      </time>
+                      <p className="font-semibold text-ink">
+                        {note.createdBy.displayName} · {note.diagnosis.name}
+                      </p>
+                    </div>
+                    <dl className="space-y-2 whitespace-pre-wrap break-words text-sm text-ink-2">
                       {[
                         ["Lý do khám", note.reason],
                         ["Khám và ghi nhận", note.findings],
@@ -341,10 +358,30 @@ function ExamPatient({
                           <dd>{text}</dd>
                         </div>
                       ))}
-                    </dl>{onPrescribe && <Button variant="secondary" onClick={() => onPrescribe(admissionId,note.id)}>Kê đơn từ ghi nhận này</Button>}{onCosts && <Button variant="secondary" onClick={()=>onCosts(admissionId,note.id)}>Lập chi phí từ ghi nhận này</Button>}</>
-                  ),
-                }))}
-              />
+                    </dl>
+                    {(onPrescribe || onCosts) && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {onPrescribe && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => onPrescribe(admissionId, note.id)}
+                          >
+                            Kê đơn từ ghi nhận này
+                          </Button>
+                        )}
+                        {onCosts && (
+                          <Button
+                            variant="secondary"
+                            onClick={() => onCosts(admissionId, note.id)}
+                          >
+                            Lập chi phí từ ghi nhận này
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
             )}
           </Section>
         </>
@@ -598,6 +635,7 @@ function NoteForm({
         </label>
         <Button
           type="submit"
+          loading={busy}
           disabled={
             busy ||
             value.atCapacity ||

@@ -25,6 +25,14 @@ export interface Referral {
   provisionalDiagnosis: { code: string; name: string }; treatmentGiven: string;
 }
 export interface ReferralResult { patientSubject: string; referralId: string; executionId: string; receivedAt: string; referral: Referral }
+async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed = await response.json();
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 export async function lookupReferral(settings: OidcSettings, input: { patientSubject: string; referralId: string }, signal: AbortSignal): Promise<ReferralResult> {
   const token = await freshAccessToken(settings);
   if (!token) throw new ApiError(401, "sign_in_required");
@@ -32,9 +40,10 @@ export async function lookupReferral(settings: OidcSettings, input: { patientSub
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(input), signal: AbortSignal.any([signal, AbortSignal.timeout(35000)]),
   });
-  const body = await response.json();
-  if (!response.ok) throw new ApiError(response.status, typeof body.error === "string" ? body.error : "request_failed");
-  return body;
+  const body = await readJson(response);
+  if (!response.ok) throw new ApiError(response.status, typeof body?.error === "string" ? body.error : "request_failed");
+  if (!body) throw new ApiError(502, "invalid_response");
+  return body as unknown as ReferralResult;
 }
 
 export interface Admission {
@@ -50,9 +59,10 @@ async function hospitalRequest<T>(settings: OidcSettings, path: string, body?: u
   const response = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: {
     Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }),
   }, body: body === undefined ? undefined : JSON.stringify(body), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(35000)]) : AbortSignal.timeout(35000) });
-  const value = await response.json();
-  if (!response.ok) throw new ApiError(response.status, value.error ?? "request_failed", value.check);
-  return value;
+  const value = await readJson(response);
+  if (!response.ok) throw new ApiError(response.status, typeof value?.error === "string" ? value.error : "request_failed", value?.check as RxCheck | undefined);
+  if (!value) throw new ApiError(502, "invalid_response");
+  return value as unknown as T;
 }
 export const listAdmissions = (settings: OidcSettings, signal?: AbortSignal) => hospitalRequest<{items: Admission[]; atCapacity: boolean; limit: number}>(settings, "/api/admissions", undefined, signal);
 export const confirmAdmission = (settings: OidcSettings, input: IdentityInput & {patientSubject: string; referralId: string}, signal?: AbortSignal) => hospitalRequest<{admission: Admission; created: boolean}>(settings, "/api/admissions", input, signal);

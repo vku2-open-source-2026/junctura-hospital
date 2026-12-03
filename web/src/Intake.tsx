@@ -41,7 +41,7 @@ export function Intake({ settings, demoEnabled = false, onShowQueue = () => {} }
     }
   }
   const activeSubject = state.kind === "loading" || state.kind === "error" ? state.patientSubject : state.kind === "success" ? state.value.patientSubject : null;
-  return <div className="space-y-6 [&_h1]:whitespace-normal [&_h1]:overflow-visible [&_h1]:text-clip">
+  return <div className="space-y-6">
     {activeSubject && <>
       <PatientBanner name="Họ tên: Chưa rõ" recordId={activeSubject} allergy={{ state: "unavailable", reason: "Phiếu chuyển tuyến không cung cấp dữ liệu dị ứng." }}
         extra={<><span>Năm sinh: Chưa rõ</span><span>Giới: Chưa rõ</span></>} />
@@ -60,7 +60,7 @@ export function Intake({ settings, demoEnabled = false, onShowQueue = () => {} }
             value={referralId} onChange={event => { invalidate(); setReferralId(event.target.value); }} />
         </div>
         <p className="text-sm text-muted">Mục đích: tiếp nhận chuyển tuyến. Junctura kiểm tra quyền và đồng thuận, ghi nhật ký mỗi lần gọi. Phiếu này không cho phép truy cập cấp cứu.</p>
-        <Button type="submit" disabled={state.kind === "loading"}>{state.kind === "loading" ? "Đang tra cứu…" : "Tra cứu phiếu"}</Button>
+        <Button type="submit" loading={state.kind === "loading"} disabled={state.kind === "loading"}>{state.kind === "loading" ? "Đang tra cứu…" : "Tra cứu phiếu"}</Button>
       </form>
     </Section>
     {state.kind === "idle" && <EmptyState title="Chưa tra cứu phiếu">Nhập hai mã ở trên để xem phiếu qua Junctura. Chưa có hồ sơ nào được tiếp nhận vào hàng đợi.</EmptyState>}

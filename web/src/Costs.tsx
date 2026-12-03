@@ -27,7 +27,13 @@ import {
 import type { OidcSettings } from "./auth";
 const money = (n: number) => `${formatNumber(n)} ₫`;
 export function CostFailure({ error }: { error: unknown }) {
-  if (error instanceof ApiError && [401, 403].includes(error.status))
+  if (error instanceof ApiError && error.status === 401)
+    return (
+      <PermissionState title="Phiên đăng nhập đã hết hạn">
+        Đăng nhập lại để tiếp tục thao tác chi phí.
+      </PermissionState>
+    );
+  if (error instanceof ApiError && error.status === 403)
     return (
       <PermissionState title="Chưa có quyền thao tác chi phí">
         Đăng nhập lại hoặc nhờ quản trị viên kiểm tra quyền bác sĩ.
@@ -332,7 +338,16 @@ export function CostForm({
         setSaved(true);
       }
     } catch (e) {
-      if (mounted.current) setError(e);
+      if (mounted.current) {
+        setError(e);
+        if (
+          e instanceof ApiError &&
+          e.status < 500 &&
+          e.code !== "cost_request_conflict"
+        ) {
+          setPending(null);
+        }
+      }
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -422,9 +437,13 @@ export function CostForm({
           </span>
         </label>
       </fieldset>
-      {validation && <p role="alert">{validation}</p>}
+      {validation && (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {validation}
+        </p>
+      )}
       {!!error && <CostFailure error={error} />}
-      <Button type="submit" disabled={busy || disabled || saved}>
+      <Button type="submit" loading={busy} disabled={busy || disabled || saved}>
         {busy
           ? "Đang lưu chi phí…"
           : pending

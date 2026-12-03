@@ -28,6 +28,12 @@ const text = (v, max) =>
   v.length <= max &&
   v.isWellFormed() &&
   !/[\u0000-\u001f\u007f]/u.test(v);
+const multiline = (v, max) =>
+  typeof v === "string" &&
+  v.trim().length > 0 &&
+  v.length <= max &&
+  v.isWellFormed() &&
+  !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(v);
 export async function loadPrescriptionCatalog(healthDir) {
   const { HOSPITAL_DRUGS } = await import(
     pathToFileURL(resolve(healthDir, "seed/catalog.mjs")).href
@@ -64,7 +70,7 @@ export function validatePrescription(body, catalog, issue = false) {
         .length ||
       !text(item.name, 160) ||
       !text(item.strength, 80) ||
-      !text(item.instructions, 240) ||
+      !multiline(item.instructions, 240) ||
       !catalog.some(
         (entry) => entry.name === item.name && entry.strength === item.strength,
       )
@@ -93,7 +99,7 @@ export function validatePrescription(body, catalog, issue = false) {
       !uuid.test(body.requestId ?? "") ||
       body.reviewConfirmed !== true ||
       typeof body.overrideReason !== "string" ||
-      (body.overrideReason !== "" && !text(body.overrideReason, 500))
+      (body.overrideReason !== "" && !multiline(body.overrideReason, 500))
     )
       throw new PrescriptionError(400, "invalid_prescription");
     Object.assign(value, {

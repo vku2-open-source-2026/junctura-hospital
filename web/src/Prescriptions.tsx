@@ -41,8 +41,10 @@ export function PrescriptionFailure({ error }: { error: unknown }) {
       "summary_access_denied",
       "summary_capability_unavailable",
       "sign_in_required",
+      "invalid_token",
       "patient_not_called",
-    ].includes(code)
+    ].includes(code) ||
+    (error instanceof ApiError && (error.status === 401 || error.status === 403))
   )
     return <ExaminationFailure error={error} />;
   const message =
@@ -72,6 +74,7 @@ export function Prescriptions({
 }) {
   const [selected, setSelected] = useState(initial ?? null),
     [items, setItems] = useState<Prescription[] | null>(null),
+    [atCapacity, setAtCapacity] = useState(false),
     [error, setError] = useState<unknown>(null),
     [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -80,7 +83,10 @@ export function Prescriptions({
     setError(null);
     listPrescriptions(settings, c.signal)
       .then((v) => {
-        if (!c.signal.aborted) setItems(v.items);
+        if (!c.signal.aborted) {
+          setItems(v.items);
+          setAtCapacity(v.atCapacity);
+        }
       })
       .catch((e) => {
         if (!c.signal.aborted) setError(e);
@@ -133,6 +139,11 @@ export function Prescriptions({
           </Section>
         ))
       )}
+      {atCapacity && (
+        <AlertBanner level="notice" title="Đã chạm giới hạn demo">
+          Không tạo thêm đơn khi đã có 100 bản ghi.
+        </AlertBanner>
+      )}
     </div>
   );
 }
@@ -168,7 +179,7 @@ function PrescriptionPatient({
   }, [settings.issuer, settings.clientId, initial.admissionId, refresh]);
   const a = value?.admission;
   return (
-    <div className="space-y-6 [&_h1]:whitespace-normal [&_h1]:overflow-visible [&_h1]:text-clip">
+    <div className="space-y-6">
       <Button variant="secondary" onClick={onBack}>
         Về danh sách đơn
       </Button>
@@ -295,10 +306,12 @@ function PrescriptionForm({
       ? initialNote
       : value.notes[0].id,
   );
-  const [items, setItems] = useState<RxItem[]>([
-      { name: "", strength: "", quantity: 1, instructions: "" },
-    ]),
-    [days, setDays] = useState(7),
+  type DraftRxItem = Omit<RxItem, "quantity"> & { quantity: string };
+  const blankItem = (): DraftRxItem => ({ name: "", strength: "", quantity: "1", instructions: "" });
+  const validInt = (raw: string, min: number, max: number) =>
+    /^\d+$/.test(raw) && Number(raw) >= min && Number(raw) <= max;
+  const [items, setItems] = useState<DraftRxItem[]>([blankItem()]),
+    [days, setDays] = useState("7"),
     [check, setCheck] = useState<RxCheck | null>(null),
     [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
@@ -319,7 +332,7 @@ function PrescriptionForm({
     setSaved(false);
     setReason("");
   };
-  const change = (index: number, patch: Partial<RxItem>) => {
+  const change = (index: number, patch: Partial<DraftRxItem>) => {
     invalidate();
     setItems((values) =>
       values.map((v, i) => (i === index ? { ...v, ...patch } : v)),
@@ -330,13 +343,11 @@ function PrescriptionForm({
       (v) =>
         v.name &&
         v.strength &&
-        Number.isInteger(v.quantity) &&
-        v.quantity >= 1 &&
-        v.quantity <= 1000 &&
+        validInt(v.quantity, 1, 1000) &&
         v.instructions.trim(),
-    ) &&
-    days >= 1 &&
-    days <= 30;
+    ) && validInt(days, 1, 30);
+  const toRxItems = (): RxItem[] =>
+    items.map((v) => ({ ...v, quantity: Number(v.quantity) }));
   async function assess(event: FormEvent) {
     event.preventDefault();
     invalidate();
@@ -346,7 +357,12 @@ function PrescriptionForm({
     try {
       const result = await checkPrescription(
         settings,
-        { admissionId: value.admission.id, noteId, items, validDays: days },
+        {
+          admissionId: value.admission.id,
+          noteId,
+          items: toRxItems(),
+          validDays: Number(days),
+        },
         c.signal,
       );
       if (!c.signal.aborted) {
@@ -369,7 +385,7 @@ function PrescriptionForm({
     setCheck(null);
     onCheck(null);
     setConfirmed(false);
-    setItems([{ name: "", strength: "", quantity: 1, instructions: "" }]);
+    setItems([blankItem()]);
     setReason("");
     setError(null);
   }
@@ -380,8 +396,8 @@ function PrescriptionForm({
     attempt.current ??= {
       admissionId: value.admission.id,
       noteId,
-      items,
-      validDays: days,
+      items: toRxItems(),
+      validDays: Number(days),
       requestId: crypto.randomUUID(),
       reviewConfirmed: confirmed,
       overrideReason: reason,
@@ -459,7 +475,7 @@ function PrescriptionForm({
           disabled={locked}
           options={value.notes.map((v) => ({
             value: v.id,
-            label: `${formatDateTime(v.createdAt)} · {v.diagnosis.name}`,
+            label: `${formatDateTime(v.createdAt)} · ${v.diagnosis.name}`,
           }))}
           onChange={(e) => {
             invalidate();
@@ -505,9 +521,7 @@ function PrescriptionForm({
                 max={1000}
                 value={item.quantity}
                 disabled={locked}
-                onChange={(e) =>
-                  change(index, { quantity: Number(e.target.value) })
-                }
+                onChange={(e) => change(index, { quantity: e.target.value })}
               />
             </div>
             <TextAreaField
@@ -537,10 +551,7 @@ function PrescriptionForm({
           disabled={locked || items.length >= 20}
           onClick={() => {
             invalidate();
-            setItems((values) => [
-              ...values,
-              { name: "", strength: "", quantity: 1, instructions: "" },
-            ]);
+            setItems((values) => [...values, blankItem()]);
           }}
         >
           Thêm thuốc
@@ -555,10 +566,14 @@ function PrescriptionForm({
           disabled={locked}
           onChange={(e) => {
             invalidate();
-            setDays(Number(e.target.value));
+            setDays(e.target.value);
           }}
         />
-        <Button type="submit" disabled={locked || !ready || value.atCapacity}>
+        <Button
+          type="submit"
+          loading={busy && !check}
+          disabled={locked || !ready || value.atCapacity}
+        >
           {busy ? "Đang kiểm tra…" : "Kiểm tra dị ứng và xem lại đơn"}
         </Button>
       </form>
@@ -639,6 +654,7 @@ function PrescriptionForm({
             hủy trong giao diện demo.
           </label>
           <Button
+            loading={busy && !!check}
             onClick={() => void issue()}
             disabled={
               busy ||
