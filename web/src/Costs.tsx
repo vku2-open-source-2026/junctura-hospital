@@ -7,6 +7,7 @@ import {
   ErrorState,
   IdChip,
   PatientBanner,
+  ProvenanceLink,
   PermissionState,
   Section,
   Skeleton,
@@ -22,6 +23,7 @@ import {
   createCost,
   type CostInput,
   type CostRecord,
+  type Provenance,
   type CostWorkspace,
 } from "./api";
 import type { OidcSettings } from "./auth";
@@ -52,10 +54,13 @@ export function CostFailure({ error }: { error: unknown }) {
     </ErrorState>
   );
 }
-export function CostDetails({ value }: { value: CostRecord }) {
+export function CostDetails({ value, provenance }: { value: CostRecord; provenance?: Provenance }) {
   return (
     <div className="space-y-3 break-words">
-      <IdChip value={value.claimId} label="Mã hồ sơ chi phí" />
+      <div className="flex flex-wrap items-center gap-2">
+        <IdChip value={value.claimId} label="Mã hồ sơ chi phí" />
+        <ProvenanceLink {...provenance} collection="hospital_costs_v1" recordId={value.id} />
+      </div>
       <p>
         Hospital · {formatDateTime(value.createdAt)} ·{" "}
         {value.createdBy.displayName}
@@ -78,10 +83,12 @@ export function CostDetails({ value }: { value: CostRecord }) {
 }
 export function Costs({
   settings,
+  provenance,
   initial,
   onExam,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   initial?: { admissionId: string; noteId: string } | null;
   onExam: () => void;
 }) {
@@ -111,6 +118,7 @@ export function Costs({
       <CostPatient
         key={selected.admissionId + selected.noteId}
         settings={settings}
+        provenance={provenance}
         initial={selected}
         onBack={() => {
           setSelected(null);
@@ -155,10 +163,12 @@ export function Costs({
 }
 function CostPatient({
   settings,
+  provenance,
   initial,
   onBack,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   initial: { admissionId: string; noteId: string };
   onBack: () => void;
 }) {
@@ -251,7 +261,7 @@ function CostPatient({
           )}
           {value.costs.map((c) => (
             <Section key={c.id} title="Hồ sơ đã lưu">
-              <CostDetails value={c} />
+              <CostDetails value={c} provenance={provenance} />
             </Section>
           ))}
         </>

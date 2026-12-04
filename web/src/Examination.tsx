@@ -8,6 +8,7 @@ import {
   ErrorState,
   PatientBanner,
   PermissionState,
+  ProvenanceLink,
   QueueList,
   Section,
   Skeleton,
@@ -28,6 +29,7 @@ import {
   type Admission,
   type ExaminationResult,
   type NoteInput,
+  type Provenance,
   type SummaryResult,
 } from "./api";
 import type { OidcSettings } from "./auth";
@@ -77,10 +79,12 @@ export function ExaminationFailure({ error }: { error: unknown }) {
 }
 export function Examination({
   settings,
+  provenance,
   initialId,
   onQueue, onPrescribe, onEmergency, onCosts,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   initialId?: string | null;
   onQueue: () => void;
   onEmergency?: (subject:string)=>void;
@@ -110,6 +114,7 @@ export function Examination({
       <ExamPatient
         key={selected}
         settings={settings}
+        provenance={provenance}
         admissionId={selected}
         onEmergency={onEmergency}
         onPrescribe={onPrescribe} onCosts={onCosts}
@@ -163,10 +168,12 @@ export function Examination({
 }
 function ExamPatient({
   settings,
+  provenance,
   admissionId,
   onBack, onPrescribe, onEmergency, onCosts,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   admissionId: string;
   onBack: () => void;
   onEmergency?: (subject:string)=>void;
@@ -253,9 +260,12 @@ function ExamPatient({
                 }
           }
           extra={
-            <span>
-              Phiếu: {admission.referralId} · định danh do bệnh viện đối chiếu
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span>
+                Phiếu: {admission.referralId} · định danh do bệnh viện đối chiếu
+              </span>
+              <ProvenanceLink {...provenance} collection="hospital_admissions_v1" recordId={admission.id} />
+            </div>
           }
         />
       )}

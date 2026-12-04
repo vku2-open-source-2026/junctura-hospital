@@ -8,6 +8,7 @@ import {
   ErrorState,
   IdChip,
   PatientBanner,
+  ProvenanceLink,
   Section,
   SelectField,
   Skeleton,
@@ -25,6 +26,7 @@ import {
   checkPrescription,
   issuePrescription,
   type Prescription,
+  type Provenance,
   type RxWorkspace,
   type RxItem,
   type RxCheck,
@@ -65,10 +67,12 @@ export function PrescriptionFailure({ error }: { error: unknown }) {
 }
 export function Prescriptions({
   settings,
+  provenance,
   initial,
   onExam,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   initial?: { admissionId: string; noteId: string } | null;
   onExam: () => void;
 }) {
@@ -98,6 +102,7 @@ export function Prescriptions({
       <PrescriptionPatient
         key={selected.admissionId + selected.noteId}
         settings={settings}
+        provenance={provenance}
         initial={selected}
         onBack={() => {
           setSelected(null);
@@ -149,10 +154,12 @@ export function Prescriptions({
 }
 function PrescriptionPatient({
   settings,
+  provenance,
   initial,
   onBack,
 }: {
   settings: OidcSettings;
+  provenance?: Provenance;
   initial: { admissionId: string; noteId: string };
   onBack: () => void;
 }) {
@@ -248,7 +255,7 @@ function PrescriptionPatient({
               <p>Chưa phát hành đơn cho lượt này.</p>
             ) : (
               value.prescriptions.map((rx) => (
-                <PrescriptionDetails key={rx.id} value={rx} />
+                <PrescriptionDetails key={rx.id} value={rx} provenance={provenance} />
               ))
             )}
           </Section>
@@ -257,11 +264,12 @@ function PrescriptionPatient({
     </div>
   );
 }
-export function PrescriptionDetails({ value }: { value: Prescription }) {
+export function PrescriptionDetails({ value, provenance }: { value: Prescription; provenance?: Provenance }) {
   return (
     <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap gap-2">
         <IdChip value={value.prescriptionCode} />
+        <ProvenanceLink {...provenance} collection="hospital_prescriptions_v1" recordId={value.id} />
         <Badge tone={value.expired ? "warn" : "neutral"}>
           {value.expired ? "Đã hết hạn" : "Trong thời hạn ghi trên đơn"}
         </Badge>

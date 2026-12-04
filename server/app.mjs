@@ -30,6 +30,7 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
       if (path === "/health" && req.method === "GET") return send(200, { status: "ok" });
       if (path === "/api/config" && req.method === "GET") return send(200, {
         issuer: config.issuer, clientId: config.webClientId, product: "Hospital", facility: config.facility, ...(config.demoEnabled ? { demoEnabled: true } : {}),
+        provenance: config.provenance ?? null,
       });
       if (path.startsWith("/api/")) {
         const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");

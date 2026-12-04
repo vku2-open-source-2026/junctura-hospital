@@ -9,7 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CostForm, Costs, CostFailure } from "./Costs";
+import { CostDetails, CostForm, Costs, CostFailure } from "./Costs";
 import { ApiError, createCost, listCosts, type CostRecord } from "./api";
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -39,6 +39,14 @@ beforeEach(() => {
   vi.mocked(listCosts).mockResolvedValue({ items: [], atCapacity: false });
 });
 afterEach(cleanup);
+it("links the saved cost detail to its Core record", () => {
+  const provenance = { consoleUrl: "https://console.example.test", ownerAppId: "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+  render(<CostDetails value={cost} provenance={provenance} />);
+  const link = screen.getByRole("link", { name: "Xem nguồn gốc của row" });
+  expect(link.getAttribute("href")).toBe(
+    "https://console.example.test/#/lineage?ownerAppId=aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa&collection=hospital_costs_v1&id=row",
+  );
+});
 function form() {
   render(
     <CostForm
