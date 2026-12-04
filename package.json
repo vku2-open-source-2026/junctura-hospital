@@ -1,6 +1,6 @@
 {
   "name": "junctura-hospital",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Hospital application on Junctura DX-OS: shared Health UI and Junctura sign-in.",
   "license": "Apache-2.0",

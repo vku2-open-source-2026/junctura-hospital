@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+## [0.3.0] - 2026-12-04
+
 - Add links to record provenance in the Junctura console.
 - Run capability lookups on the enrolled backend in the app-wide scope so a unit-partitioned Hospital can read referrals, pre-visit summaries and allergies.
 - Refresh login tokens 30 seconds early for referral lookups and return `401 invalid_token` before exchanging an expired token.
