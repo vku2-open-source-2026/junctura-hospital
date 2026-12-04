@@ -34,10 +34,19 @@ async function fixture(t, options = {}) {
 test("public configuration contains only browser-safe fields", async t => {
   const { request } = await fixture(t);
   const response = await request("/api/config", null);
-  assert.deepEqual(await response.json(), { issuer: ISSUER, clientId: CLIENT, facility: "Bệnh viện thử nghiệm", product: "Hospital" });
+  assert.deepEqual(await response.json(), { issuer: ISSUER, clientId: CLIENT, facility: "Bệnh viện thử nghiệm", product: "Hospital", provenance: null });
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
   assert.equal((await request("/health", null)).status, 200);
+});
+test("publishes the configured provenance destination", async t => {
+  const provenance = { consoleUrl: "https://console.example.test", ownerAppId: "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+  const handler = createApp({ config: { issuer: ISSUER, webClientId: CLIENT, provenance } });
+  const writeHead = t.mock.fn();
+  const end = t.mock.fn();
+  await handler({ url: "/api/config", method: "GET" }, { writeHead, end });
+  assert.equal(writeHead.mock.calls[0].arguments[0], 200);
+  assert.deepEqual(JSON.parse(end.mock.calls[0].arguments[0]).provenance, provenance);
 });
 test("requires verified Hospital identity, not browser-supplied roles", async t => {
   const { request } = await fixture(t);

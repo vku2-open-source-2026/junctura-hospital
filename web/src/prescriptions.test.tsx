@@ -105,6 +105,19 @@ beforeEach(() => {
   vi.mocked(checkPrescription).mockResolvedValue(check);
 });
 afterEach(cleanup);
+it("links the saved prescription detail to its Core record", async () => {
+  const provenance = { consoleUrl: "https://console.example.test", ownerAppId: "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+  vi.mocked(listPrescriptions).mockResolvedValue({ items: [prescription], atCapacity: false });
+  vi.mocked(openPrescriptions).mockResolvedValue({ ...value, prescriptions: [prescription] });
+  render(<Prescriptions settings={settings} provenance={provenance} onExam={vi.fn()} />);
+  const open = await screen.findByRole("button", { name: /Mở lượt/ });
+  expect(screen.queryByRole("link", { name: /Xem nguồn gốc/ })).toBeNull();
+  fireEvent.click(open);
+  const link = await screen.findByRole("link", { name: "Xem nguồn gốc của rx" });
+  expect(link.getAttribute("href")).toBe(
+    "https://console.example.test/#/lineage?ownerAppId=aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa&collection=hospital_prescriptions_v1&id=rx",
+  );
+});
 async function fill() {
   await screen.findByLabelText(/Thuốc dòng 1/);
   fireEvent.change(screen.getByLabelText(/Thuốc dòng 1/), {

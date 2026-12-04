@@ -81,6 +81,26 @@ beforeEach(() => {
   }));
 });
 afterEach(cleanup);
+it.each([
+  { consoleUrl: "https://console.example.test/", ownerAppId: "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+  { consoleUrl: "https://console.example.test/", ownerAppId: "" },
+  { consoleUrl: "", ownerAppId: "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+  null,
+])("renders the admission provenance link only with both settings (%j)", async (provenance) => {
+  render(<Examination settings={settings} provenance={provenance} onQueue={() => {}} />);
+  const open = await screen.findByRole("button", { name: /Mở khám/ });
+  expect(screen.queryByRole("link", { name: /Xem nguồn gốc/ })).toBeNull();
+  fireEvent.click(open);
+  await screen.findByRole("button", { name: "Tải tóm tắt trước khám" });
+  const link = screen.queryByRole("link", { name: /Xem nguồn gốc/ });
+  if (provenance?.consoleUrl && provenance.ownerAppId) {
+    expect(link?.getAttribute("href")).toBe(
+      "https://console.example.test/#/lineage?ownerAppId=aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa&collection=hospital_admissions_v1&id=admission",
+    );
+  } else {
+    expect(link).toBeNull();
+  }
+});
 it("requires choosing a called person and never fetches clinical data automatically", async () => {
   render(<Examination settings={settings} onQueue={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: /Mở khám/ }));

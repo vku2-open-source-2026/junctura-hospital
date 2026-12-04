@@ -3,7 +3,7 @@
 import { AppShell, Badge, Button, EmptyState, ErrorState, PageHeader, PermissionState, SignInPage, Skeleton, type NavGroup } from "@junctura/health-ui";
 import { ClipboardList, FileInput, Pill, Receipt, ScrollText, ShieldAlert, Stethoscope } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ApiError, getConfig, getMe, type Config, type Me } from "./api";
+import { ApiError, getConfig, getMe, type Config, type Me, type Provenance } from "./api";
 import { buildLogoutUrl, clearSession, completeLogin, loadSession, startLogin } from "./auth";
 import { Costs } from "./Costs";
 import { Emergency } from "./Emergency";
@@ -46,7 +46,7 @@ async function loadApplication() {
     throw error;
   }
 }
-export function Workspace({ me, facility, onSignOut, settings, demoEnabled = false }: { me: Me; facility: string; onSignOut: () => void; settings?: OidcSettings; demoEnabled?: boolean }) {
+export function Workspace({ me, facility, onSignOut, settings, provenance, demoEnabled = false }: { me: Me; facility: string; onSignOut: () => void; settings?: OidcSettings; provenance?: Provenance; demoEnabled?: boolean }) {
   const [current, setCurrent] = useState("queue");
   const [navKey, setNavKey] = useState(0);
   const [emergencySubject,setEmergencySubject] = useState<string|null>(null);
@@ -59,7 +59,7 @@ export function Workspace({ me, facility, onSignOut, settings, demoEnabled = fal
     unit={{ name: facility }} user={{ name: me.displayName, role: roleLabel, unit: facility }} onSignOut={onSignOut}
     status={demoEnabled ? <Badge>Demo · dữ liệu giả lập</Badge> : undefined}>
     <PageHeader title={page.label} description={page.description} badges={["intake", "queue", "exam", "prescriptions", "emergency", "costs"].includes(current) ? <Badge>Dùng dịch vụ Junctura</Badge> : <Badge>Chưa triển khai</Badge>} />
-    {current === "queue" && settings ? <HospitalQueue settings={settings} onIntake={() => setCurrent("intake")} onExamine={id => { setExamId(id); setCurrent("exam"); }} /> : current === "intake" && settings ? <Intake settings={settings} demoEnabled={demoEnabled} onShowQueue={() => setCurrent("queue")} /> : current === "exam" && settings ? <Examination key={navKey} onCosts={(admissionId,noteId)=>{setCostContext({admissionId,noteId});setCurrent("costs");}} settings={settings} initialId={examId} onQueue={() => setCurrent("queue")} onEmergency={subject => {setEmergencySubject(subject);setCurrent("emergency");}} onPrescribe={(admissionId,noteId) => {setRxContext({admissionId,noteId});setCurrent("prescriptions");}} /> : current === "prescriptions" && settings ? <Prescriptions key={navKey} settings={settings} initial={rxContext} onExam={() => setCurrent("exam")} /> : current === "costs" && settings ? <Costs key={navKey} settings={settings} initial={costContext} onExam={()=>setCurrent("exam")} /> : current === "emergency" && settings ? <Emergency key={navKey} settings={settings} initialSubject={emergencySubject} demoEnabled={demoEnabled} /> : <EmptyState title="Chức năng đang được xây dựng">
+    {current === "queue" && settings ? <HospitalQueue settings={settings} onIntake={() => setCurrent("intake")} onExamine={id => { setExamId(id); setCurrent("exam"); }} /> : current === "intake" && settings ? <Intake settings={settings} demoEnabled={demoEnabled} onShowQueue={() => setCurrent("queue")} /> : current === "exam" && settings ? <Examination key={navKey} provenance={provenance} onCosts={(admissionId,noteId)=>{setCostContext({admissionId,noteId});setCurrent("costs");}} settings={settings} initialId={examId} onQueue={() => setCurrent("queue")} onEmergency={subject => {setEmergencySubject(subject);setCurrent("emergency");}} onPrescribe={(admissionId,noteId) => {setRxContext({admissionId,noteId});setCurrent("prescriptions");}} /> : current === "prescriptions" && settings ? <Prescriptions key={navKey} provenance={provenance} settings={settings} initial={rxContext} onExam={() => setCurrent("exam")} /> : current === "costs" && settings ? <Costs key={navKey} provenance={provenance} settings={settings} initial={costContext} onExam={()=>setCurrent("exam")} /> : current === "emergency" && settings ? <Emergency key={navKey} settings={settings} initialSubject={emergencySubject} demoEnabled={demoEnabled} /> : <EmptyState title="Chức năng đang được xây dựng">
       Khu vực này chưa xử lý hồ sơ người bệnh. Vui lòng dùng phiên bản đã được đơn vị xác nhận khi tính năng hoàn tất.
     </EmptyState>}
   </AppShell>;
@@ -85,7 +85,7 @@ export function App() {
   if (state.kind === "loading") return <main className="mx-auto max-w-3xl p-6"><Skeleton lines={5} /></main>;
   if (state.kind === "error") return <main className="p-6"><ErrorState title="Không kết nối được Hospital" onRetry={retry}>Kiểm tra máy chủ ứng dụng và kết nối Junctura, sau đó thử lại.</ErrorState></main>;
   if (state.kind === "forbidden") return <main className="space-y-4 p-6"><PermissionState title="Bạn chưa có quyền vào Hospital">Liên hệ quản trị viên để kiểm tra tài khoản bác sĩ của bệnh viện.</PermissionState><div className="text-center"><Button onClick={signOut}>Đăng xuất để đổi tài khoản</Button></div></main>;
-  if (state.kind === "ready" && config) return <Workspace me={state.me} facility={config.facility} onSignOut={signOut} settings={config} demoEnabled={config.demoEnabled} />;
+  if (state.kind === "ready" && config) return <Workspace me={state.me} facility={config.facility} onSignOut={signOut} settings={config} provenance={config.provenance} demoEnabled={config.demoEnabled} />;
   if (!signInPage) return <Landing onSignIn={() => setSignInPage(true)} />;
   return <SignInPage signInLabel="Đăng nhập" product="Hospital" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
     note="Mật khẩu chỉ nhập trên trang Junctura." onSignIn={signIn} onBack={() => setSignInPage(false)} />;

@@ -12,6 +12,8 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   const get = name => env[name] ?? file[name];
   const issuer = get("JUNCTURA_ISSUER")?.replace(/\/+$/, "");
   const webClientId = get("JUNCTURA_WEB_CLIENT_ID");
+  const consoleUrl = get("JUNCTURA_CONSOLE_URL");
+  const ownerAppId = get("JUNCTURA_APP_ID");
   if (!issuer || !webClientId) throw new Error("Run npm run demo:setup in junctura-health, or set JUNCTURA_ISSUER and JUNCTURA_WEB_CLIENT_ID.");
   const identity = new URL(issuer);
   if (identity.username || identity.password || identity.search || identity.hash ||
@@ -37,7 +39,8 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
     pharmacyAppId, insuranceAppId, provider: cert ? Object.freeze({ certFile: resolve(cwd, cert), keyFile: resolve(cwd, key), host: get("PROVIDER_BIND") ?? "127.0.0.1", port: providerPort }) : null,
     junctura: baseUrl && clientId && clientSecret ? Object.freeze({ baseUrl, clientId, clientSecret }) : null,
     referralProviderAppId: providerAppId,
-    appId: get("JUNCTURA_APP_ID"), healthDir, demoEnabled: get("HOSPITAL_DEMO") === "true",
+    appId: ownerAppId, healthDir, demoEnabled: get("HOSPITAL_DEMO") === "true",
+    provenance: consoleUrl && ownerAppId ? Object.freeze({ consoleUrl, ownerAppId }) : null,
     issuer, webClientId, port, host: get("HOST") ?? "127.0.0.1", unit: unit || undefined,
     issuerInternal: (get("JUNCTURA_ISSUER_INTERNAL") ?? issuer).replace(/\/+$/, ""),
     accountsFile: resolve(healthDir, "seed/data/accounts.json"),

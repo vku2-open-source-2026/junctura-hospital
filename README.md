@@ -59,6 +59,8 @@ Cấu hình Docker mặc định không bật provider HTTPS (`prescription-veri
 | JUNCTURA_HOSPITAL_ENV | File env ứng dụng do Health tạo |
 | JUNCTURA_ISSUER | Issuer OIDC công khai |
 | JUNCTURA_WEB_CLIENT_ID | Client web PKCE; health-hospital-web |
+| JUNCTURA_CONSOLE_URL | URL công khai của console Junctura, tùy chọn |
+| JUNCTURA_APP_ID | UUID ứng dụng Hospital trong Junctura, tùy chọn |
 | JUNCTURA_ISSUER_INTERNAL | Tùy chọn địa chỉ lấy JWKS nội bộ; vẫn kiểm tra issuer công khai |
 | PORT / WEB_PORT | Cổng HTTP; mặc định 5182 |
 | HOST | Địa chỉ lắng nghe; mặc định 127.0.0.1 |
@@ -70,7 +72,7 @@ Biến môi trường ưu tiên hơn file env của Health. Khi chạy trực ti
 ## API hiện có
 
 - GET /health: tiến trình Hospital đang chạy (không phải kiểm tra readiness của Core).
-- GET /api/config: issuer, client web, tên sản phẩm, cơ sở và cờ demo nếu được bật.
+- GET /api/config: issuer, client web, tên sản phẩm, cơ sở, cờ demo nếu được bật và `provenance` (`{ consoleUrl, ownerAppId }` hoặc `null`).
 - GET /api/me: danh tính bác sĩ đã xác minh; yêu cầu Bearer token.
 - POST /api/referrals/lookup: tra cứu qua Core; body JSON chỉ có `patientSubject` (Keycloak sub dạng UUID) và `referralId`, yêu cầu tài khoản physician. Không gửi mã qua URL.
 

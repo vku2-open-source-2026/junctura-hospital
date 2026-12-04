@@ -18,6 +18,18 @@ test("loads the Hospital Health env and honors explicit environment values", t =
   assert.equal(config.webClientId, "health-hospital-web");
   assert.ok(!("clientSecret" in config));
 });
+test("requires both public provenance settings to enable the link", () => {
+  const env = { JUNCTURA_ISSUER: "https://id.example.test", JUNCTURA_WEB_CLIENT_ID: "health-hospital-web" };
+  const consoleUrl = "https://console.example.test";
+  const ownerAppId = "aa1aa111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const load = extra => loadConfig({ env: { ...env, ...extra }, cwd: tmpdir() });
+  assert.equal(load({}).provenance, null);
+  assert.equal(load({ JUNCTURA_CONSOLE_URL: consoleUrl }).provenance, null);
+  assert.equal(load({ JUNCTURA_APP_ID: ownerAppId }).provenance, null);
+  const config = load({ JUNCTURA_CONSOLE_URL: consoleUrl, JUNCTURA_APP_ID: ownerAppId });
+  assert.deepEqual(config.provenance, { consoleUrl, ownerAppId });
+  assert.equal(config.appId, ownerAppId);
+});
 test("rejects missing identity settings, insecure remote issuer and invalid port", () => {
   assert.throws(() => loadConfig({ env: {}, cwd: tmpdir() }), /demo:setup/);
   const env = { JUNCTURA_ISSUER: "http://evil.test/realm", JUNCTURA_WEB_CLIENT_ID: "health-hospital-web" };

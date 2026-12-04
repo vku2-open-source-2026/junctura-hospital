@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { freshAccessToken, type OidcSettings } from "./auth";
-export interface Config { issuer: string; clientId: string; product: string; facility: string; demoEnabled?: boolean }
+export type Provenance = { consoleUrl: string; ownerAppId: string } | null;
+export interface Config { issuer: string; clientId: string; product: string; facility: string; demoEnabled?: boolean; provenance: Provenance }
 export interface Me { subject: string; username: string; displayName: string; role: string; permissions: string[] }
 export class ApiError extends Error {
   constructor(public status: number, public code = "request_failed", public check?: RxCheck) { super("Hospital request failed"); }
