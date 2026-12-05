@@ -21,6 +21,7 @@ export const isCoreError = error => error && typeof error === "object" &&
   typeof error.code === "string" && CORE_ERROR_CODES.has(error.code);
 
 const userDataRoute = pathname => /^\/v2\/(?:data(?:[/:-]|$)|objects(?:\/|$))/.test(pathname);
+const serviceTokenRoute = "/identity/realms/junctura/protocol/openid-connect/token";
 const executionRoute = pathname => /^\/v1\/capability-executions(?:\/[0-9a-f-]{36})?$/.test(pathname);
 const workflowRoute = (pathname, method) => pathname === "/v1/workflows/executions"
   ? method === "GET" || method === "POST"
@@ -53,11 +54,28 @@ function expired(token, now) {
  * backend identity.
  */
 export function createCoreAccess({ config, fetcher = fetch, now = Date.now, maxClients = 128, timeoutMs = 5000 }) {
-  if (!config.junctura) return Object.freeze({ client: null, service: null, runAsUser: (_token, work) => work() });
+  if (!config.junctura) return Object.freeze({ client: null, service: null, runAsUser: (_token, work) => work(), runAsProvider: work => work() });
   const base = new URL(config.junctura.baseUrl);
   const service = createJuncturaClient({ ...config.junctura, timeoutMs, fetcher });
   const storage = new AsyncLocalStorage();
   const clients = new Map();
+  const provider = createJuncturaClient({ ...config.junctura, timeoutMs, fetcher: (input, init) => {
+    const url = new URL(input);
+    if (config.unit && url.origin === base.origin && url.pathname === serviceTokenRoute) {
+      // Request the optional Keycloak scope only for provider data reads.
+      const body = new URLSearchParams(init.body);
+      body.set("scope", "hospital-data-unit");
+      return fetcher(input, { ...init, body });
+    }
+    if (url.origin === base.origin && userDataRoute(url.pathname)) {
+      // Keycloak selects the service account's unit. Treat a misconfigured
+      // credential as unavailable instead of reporting an absent record.
+      const token = /^Bearer (\S+)$/.exec(new Headers(init?.headers).get("authorization") ?? "")?.[1];
+      if (claims(token)?.junctura_unit !== config.unit)
+        return Response.json({ error: "unit_mismatch" }, { status: 503 });
+    }
+    return fetcher(input, init);
+  } });
 
   function delegatedClient(subjectToken) {
     let delegated, pending;
@@ -144,5 +162,6 @@ export function createCoreAccess({ config, fetcher = fetch, now = Date.now, maxC
     client,
     service,
     runAsUser(subjectToken, work) { return storage.run(clientFor(subjectToken), work); },
+    runAsProvider(work) { return storage.run(provider, work); },
   });
 }

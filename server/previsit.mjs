@@ -15,6 +15,7 @@ export class ExaminationError extends Error {
   }
 }
 const contract = getContract("pre-visit-summary");
+const requiresConsent = code => code === "consent_required" || code === "subject_consent_required";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const canonical = (value) =>
   Array.isArray(value)
@@ -120,7 +121,7 @@ export function createPrevisitLookup({
         intervalMs: 500,
         signal,
       });
-      if (result.error === "subject_consent_required")
+      if (requiresConsent(result.error))
         throw new ExaminationError(403, "treatment_consent_required");
       if (result.state === "timed_out")
         throw new ExaminationError(504, "summary_timeout");
@@ -135,10 +136,10 @@ export function createPrevisitLookup({
         summary: result.output,
       };
     } catch (error) {
+      if (requiresConsent(error.code))
+        throw new ExaminationError(403, "treatment_consent_required");
       if (error instanceof ExaminationError || isCoreError(error)) throw error;
       if (error.code === "emergency_review_backlog") throw new ExaminationError(429,"emergency_review_backlog");
-      if (error.code === "subject_consent_required")
-        throw new ExaminationError(403, "treatment_consent_required");
       if (error.status === 403)
         throw new ExaminationError(403, "summary_access_denied");
       if (["AbortError", "TimeoutError"].includes(error.name))

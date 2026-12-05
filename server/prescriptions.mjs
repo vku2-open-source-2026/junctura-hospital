@@ -6,6 +6,7 @@ import { getContract, validateValue } from "@junctura/health-contracts";
 import { ExaminationError } from "./previsit.mjs";
 import { AdmissionError } from "./admissions.mjs";
 import { isCoreError } from "./core.mjs";
+import { findAllergyConflicts } from "./allergy-rules.mjs";
 export const COLLECTION = "hospital_prescriptions_v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const contract = getContract("prescription-verify");
@@ -109,33 +110,6 @@ export function validatePrescription(body, catalog, issue = false) {
     });
   }
   return value;
-}
-const fold = (value) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-// Limited demo rule, not a clinical decision system. NHS source and boundaries documented in README.
-export function allergyConflicts(items, allergies) {
-  const result = [];
-  for (const item of items) {
-    const drug = fold(item.name);
-    for (const allergy of allergies) {
-      const allergen = fold(allergy.substance);
-      if (
-        drug.includes(allergen) ||
-        allergen.includes(drug) ||
-        (allergen === "penicillin" && drug === "amoxicillin")
-      )
-        result.push({
-          medicine: item.name,
-          allergen: allergy.substance,
-          severity: allergy.severity,
-        });
-    }
-  }
-  return result;
 }
 export const prescriptionCode = (id) =>
   `DT-${BigInt("0x" + id.replaceAll("-", ""))
@@ -273,7 +247,7 @@ export function createPrescriptions({
     const admission = await encounter(input.admissionId, input.noteId);
     const value = await lookupAllergies(admission.patientSubject, signal);
     const allergy = value.summary;
-    const conflicts = allergyConflicts(input.items, allergy.allergies);
+    const conflicts = findAllergyConflicts(input.items, allergy.allergies);
     const age = now().getTime() - Date.parse(allergy.updatedAt);
     if (age < -300000) throw new PrescriptionError(502, "invalid_summary");
     const stale = age > 365 * 86400000;

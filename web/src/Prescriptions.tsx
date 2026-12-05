@@ -8,6 +8,7 @@ import {
   ErrorState,
   IdChip,
   PatientBanner,
+  PermissionState,
   ProvenanceLink,
   Section,
   SelectField,
@@ -37,9 +38,15 @@ import { ExaminationFailure } from "./Examination";
 export function PrescriptionFailure({ error }: { error: unknown }) {
   const code =
     error instanceof ApiError ? error.code : "prescriptions_unavailable";
+  if (code === "treatment_consent_required" || code === "consent_missing")
+    return (
+      <PermissionState title="Chưa có đồng thuận điều trị">
+        Người bệnh cần cho Hospital xem danh sách dị ứng (allergy-list) với
+        mục đích điều trị. Sau khi được cấp đồng thuận, kiểm tra dị ứng lại.
+      </PermissionState>
+    );
   if (
     [
-      "treatment_consent_required",
       "summary_access_denied",
       "summary_capability_unavailable",
       "sign_in_required",
@@ -265,6 +272,16 @@ function PrescriptionPatient({
   );
 }
 export function PrescriptionDetails({ value, provenance }: { value: Prescription; provenance?: Provenance }) {
+  const pharmacyCode = `JH1|RX|${value.prescriptionCode}|${value.patientSubject}`;
+  const [copyStatus, setCopyStatus] = useState("");
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(pharmacyCode);
+      setCopyStatus("Đã sao chép mã đơn.");
+    } catch {
+      setCopyStatus("Không sao chép tự động được. Hãy chọn và sao chép mã bên trên.");
+    }
+  }
   return (
     <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap gap-2">
@@ -278,6 +295,12 @@ export function PrescriptionDetails({ value, provenance }: { value: Prescription
             ? "Đã ghi nhận phát thuốc"
             : "Chưa ghi nhận phát thuốc"}
         </Badge>
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">Mã đơn cho nhà thuốc</p>
+        <code className="block break-all text-sm">{pharmacyCode}</code>
+        <Button variant="secondary" onClick={copyCode}>Sao chép</Button>
+        <p role="status" className="text-sm">{copyStatus}</p>
       </div>
       <p className="text-sm text-muted">
         {value.createdBy.displayName} · lập {formatDateTime(value.issuedAt)} ·

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Check the provider's data unit, align allergy matching with Pharmacy, clarify allergy consent, and add a copyable prescription code for Pharmacy.
+
 ## [0.3.0] - 2026-12-04
 
 - Add links to record provenance in the Junctura console.

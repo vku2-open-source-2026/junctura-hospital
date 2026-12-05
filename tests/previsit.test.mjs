@@ -136,4 +136,15 @@ test("allergy-list uses its own Health manifest and treatment consent",async()=>
  assert.deepEqual((await lookup(subject)).summary,output);assert.equal(calls[0][0].capability.capabilityId,m.capabilityId);assert.deepEqual(calls[0][3],{purpose:"treatment",dataSubject:subject});
 });
 
+test("both Core consent codes map to the treatment-consent response", async () => {
+  for (const code of ["consent_required", "subject_consent_required"]) {
+    await assert.rejects(fixture({
+      execute: async () => { throw Object.assign(new Error(code), { code, status: 403 }); },
+    }).lookup(subject), { status: 403, code: "treatment_consent_required" });
+    await assert.rejects(fixture({
+      waitForExecution: async () => ({ state: "failed", error: code }),
+    }).lookup(subject), { status: 403, code: "treatment_consent_required" });
+  }
+});
+
 test("emergency uses an explicit stable key and confirmed justification; normal calls stay consent-gated",async()=>{const calls=[],reserved=[],operationId="44444444-4444-4444-8444-444444444444";const lookup=createPrevisitLookup({providerAppId,junctura:{discover:async()=>({items:[item]}),execute:async(...args)=>{calls.push(args);return {executionId};},waitForExecution:async()=>({state:"succeeded",output:example})}});const justification="Kiểm thử quyền cấp cứu giả lập";await lookup(subject,undefined,{operationId,justification,onReserved:async id=>reserved.push(id)});assert.equal(calls[0][2],operationId);assert.deepEqual(calls[0][3],{purpose:"treatment",dataSubject:subject,emergency:true,justification});assert.deepEqual(reserved,[executionId]);await assert.rejects(createPrevisitLookup({providerAppId,slug:"referral-summary"})(subject,undefined,{operationId,justification}),{code:"invalid_emergency_access"});});
