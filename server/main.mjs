@@ -42,7 +42,12 @@ try {
   const emergency = createEmergency({junctura,appId:config.appId,providerAppId:config.referralProviderAppId,lookups:{"pre-visit-summary":createPrevisitLookup({junctura:capabilities,providerAppId:config.referralProviderAppId}),"allergy-list":createAllergyLookup({junctura:capabilities,providerAppId:config.referralProviderAppId})}});
   const emergencyExample = config.demoEnabled ? emergencyDemo(config.healthDir,subjects) : undefined;
   const costs = createCosts({junctura,examinations});
-  const provider = startPrescriptionProvider(config, junctura, prescriptions, costs);
+  // Ticket redemption stays app-wide. Record verification can use the unit token.
+  const provider = startPrescriptionProvider(config, core.service, {
+    verify: (...args) => core.runAsProvider(() => prescriptions.verify(...args)),
+  }, {
+    verify: (...args) => core.runAsProvider(() => costs.verify(...args)),
+  });
   provider?.on("error", error => { console.error(`Provider failed (${error.code ?? "provider_error"}).`); server.close(); process.exitCode = 1; });
   const server = createServer(createApp({ config, staff, verifier, lookupReferral, admissions, examinations, prescriptions, costs, emergency, emergencyExample, examples, runAsUser: core.runAsUser }));
   server.on("error", error => { console.error(`Hospital could not start (${error.code ?? "server_error"}).`); process.exitCode = 1; });
