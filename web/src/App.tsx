@@ -24,7 +24,7 @@ const pages = [
   { id: "audit", label: "Lần chia sẻ dữ liệu", icon: ScrollText, description: "Những lần bệnh viện xin hoặc nhận dữ liệu qua Junctura." },
 ];
 const nav: NavGroup[] = [{ label: "Không gian bệnh viện", items: pages.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon aria-hidden className="size-4" /> })) }];
-type State = { kind: "loading" } | { kind: "signed-out"; message?: string } | { kind: "forbidden" } | { kind: "error" } | { kind: "ready"; me: Me };
+type State = { kind: "loading" } | { kind: "signed-out"; message?: string; loginFailed?: boolean } | { kind: "forbidden" } | { kind: "error" } | { kind: "ready"; me: Me };
 
 // Deduplicate the single-use PKCE callback when React StrictMode remounts effects.
 let startup: Promise<{ config: Config; state: State }> | undefined;
@@ -33,7 +33,7 @@ async function loadApplication() {
   const callback = new URLSearchParams(location.search);
   if (callback.has("code") || callback.has("error")) {
     try { await completeLogin(config, location.search); }
-    catch { clearSession(); return { config, state: { kind: "signed-out", message: "Đăng nhập chưa hoàn tất. Vui lòng thử lại." } as State }; }
+    catch { clearSession(); return { config, state: { kind: "signed-out", message: "Đăng nhập chưa hoàn tất. Vui lòng thử lại.", loginFailed: true } as State }; }
     finally { history.replaceState(null, "", location.pathname + location.hash); }
   }
   if (!loadSession()) return { config, state: { kind: "signed-out" } as State };
@@ -84,9 +84,10 @@ export function App() {
   };
   if (state.kind === "loading") return <main className="mx-auto max-w-3xl p-6"><Skeleton lines={5} /></main>;
   if (state.kind === "error") return <main className="p-6"><ErrorState title="Không kết nối được Hospital" onRetry={retry}>Kiểm tra máy chủ ứng dụng và kết nối Junctura, sau đó thử lại.</ErrorState></main>;
-  if (state.kind === "forbidden") return <main className="space-y-4 p-6"><PermissionState title="Bạn chưa có quyền vào Hospital">Chỉ tài khoản bác sĩ của bệnh viện đã được cấp quyền mới có thể sử dụng Hospital. Nếu bạn là bác sĩ, hãy liên hệ quản trị viên để kiểm tra quyền của tài khoản.</PermissionState><div className="text-center"><Button onClick={signOut}>Đăng xuất để đổi tài khoản</Button></div></main>;
+  if (state.kind === "forbidden") return <main className="space-y-4 p-6"><PermissionState title="Bạn chưa có quyền vào Hospital">Chỉ tài khoản bác sĩ của bệnh viện đã được cấp quyền mới có thể sử dụng Hospital. Nếu bạn là bác sĩ, hãy liên hệ quản trị viên để kiểm tra quyền của tài khoản.</PermissionState><div className="text-center"><Button onClick={signOut}>Đổi tài khoản</Button></div></main>;
   if (state.kind === "ready" && config) return <Workspace me={state.me} facility={config.facility} onSignOut={signOut} settings={config} provenance={config.provenance} demoEnabled={config.demoEnabled} />;
   if (!signInPage) return <Landing onSignIn={() => setSignInPage(true)} />;
   return <SignInPage signInLabel="Đăng nhập" product="Hospital" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
-    note="Mật khẩu chỉ nhập trên trang Junctura." onSignIn={signIn} onBack={() => setSignInPage(false)} />;
+    note={state.kind === "signed-out" && state.loginFailed ? <Button variant="secondary" onClick={signOut}>Đổi tài khoản</Button> : "Mật khẩu chỉ nhập trên trang Junctura."}
+    onSignIn={signIn} onBack={() => setSignInPage(false)} />;
 }
