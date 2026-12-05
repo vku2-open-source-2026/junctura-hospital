@@ -4,7 +4,15 @@
 
 Ứng dụng bệnh viện thuộc [Junctura Health](https://github.com/vku2-open-source-2026/junctura-health), dùng dịch vụ lõi [Junctura DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos).
 
-**Trạng thái:** demo. Đã có đăng nhập, phân quyền bác sĩ, tra cứu phiếu chuyển tuyến và xác nhận tiếp nhận vào hàng đợi qua dữ liệu/BPMN của Core (Issue #4, #6). Có gọi vào khám, xem tóm tắt trước khám và lưu ghi nhận khám (Issue #8); có kê đơn với kiểm tra dị ứng và provider xác minh đơn (Issue #10); có truy cập dữ liệu cấp cứu có lý do/hậu kiểm Core (Issue #12); chưa có xác minh chi phí. Chỉ dùng dữ liệu giả lập.
+**Trạng thái:** demo. Đã có đăng nhập, phân quyền bác sĩ, tra cứu phiếu chuyển tuyến và xác nhận tiếp nhận vào hàng đợi qua dữ liệu/BPMN của Core (Issue #4, #6). Có gọi vào khám, xem tóm tắt trước khám và lưu ghi nhận khám (Issue #8); có kê đơn với kiểm tra dị ứng và provider xác minh đơn (Issue #10); có truy cập dữ liệu cấp cứu có lý do/hậu kiểm Core (Issue #12); có lưu hồ sơ chi phí và cung cấp `claim-verify` cho Insurance (Issue #14). Chỉ dùng dữ liệu giả lập.
+
+## Bắt đầu theo vai
+
+Bác sĩ vào **Tiếp nhận người bệnh**, nhập mã người bệnh và mã phiếu từ Clinic, rồi đối chiếu trước khi xác nhận tiếp nhận. Tra cứu dùng `referral-summary` qua DX-OS và cần đồng thuận phù hợp.
+
+Hospital lưu hồ sơ chi phí và cung cấp `claim-verify` để Insurance đối chiếu dữ liệu. Quyết định giám định và thanh toán nằm ngoài thao tác xác minh này.
+
+Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Tải archive mã nguồn và tệp `.sha256` từ [Releases](https://github.com/vku2-open-source-2026/junctura-hospital/releases); kiểm tra bằng `sha256sum -c` với tệp checksum trước khi giải nén. Chạy các lệnh cài và build bên dưới trong thư mục đã giải nén, rồi dùng [hướng dẫn Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) để chuẩn bị Core và dữ liệu giả lập.
 
 ## Yêu cầu
 
