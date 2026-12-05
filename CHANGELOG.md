@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## 0.6.0
+
+- Use the shared Junctura Suite version for the component release.
+
 ## 0.3.1
 
 - Document referral intake and distinguish cost verification from claims decisions.
