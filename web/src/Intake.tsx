@@ -54,8 +54,8 @@ export function Intake({ settings, demoEnabled = false, onShowQueue = () => {} }
     <Section title="Tra cứu phiếu chuyển tuyến" description="Dùng mã định danh Junctura do người bệnh cung cấp cùng mã phiếu của trạm y tế.">
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 lg:grid-cols-2">
-          <TextField label="Mã định danh Junctura của người bệnh" hint="Mã định danh do người bệnh cung cấp; không phải họ tên hay mã BHYT." required autoComplete="off" spellCheck={false} maxLength={36}
-            value={patientSubject} onChange={event => { invalidate(); setPatientSubject(event.target.value); }} error={validation ? "Nhập mã định danh Junctura dạng UUID của người bệnh." : undefined} />
+          <TextField label="Mã định danh Junctura của người bệnh" hint="Mã định danh do người bệnh cung cấp; không phải họ tên hay mã BHYT." required autoComplete="off" spellCheck={false}
+            value={patientSubject} onChange={event => { invalidate(); setPatientSubject(event.target.value.trim()); }} error={validation ? "Kiểm tra và nhập lại mã định danh Junctura do người bệnh cung cấp." : undefined} />
           <TextField label="Mã phiếu chuyển tuyến" hint="Ví dụ CT-2026-000123; nhập đúng mã do trạm cung cấp." required autoComplete="off" maxLength={64}
             value={referralId} onChange={event => { invalidate(); setReferralId(event.target.value); }} />
         </div>

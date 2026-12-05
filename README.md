@@ -111,7 +111,7 @@ Sau khi xem phiếu, đối chiếu mã người bệnh/phiếu với người �
 
 Thông tin tối thiểu lưu trong collection app-private `hospital_admissions_v1` của Core; không sao chép chẩn đoán hoặc xử trí vào hàng đợi. Workflow `junctura_hospital_intake_v1` chỉ nhận một khóa lượt tiếp nhận không chứa định danh/họ tên. Quy trình: bắt đầu → chờ gọi vào khám → kết thúc khi gọi. **Đã gọi vào khám không có nghĩa đã khám xong.** Mức khẩn lấy từ phiếu, không thay thế phân loại lâm sàng.
 
-Trạng thái đọc từ Core mỗi lần làm mới. Không đọc được workflow thì đưa vào mục cần kiểm tra, không tự coi đang chờ. Gửi lại cùng người bệnh/phiếu trả lượt đã có; không tạo một lượt khám mới. Khi mất phản hồi ghi dữ liệu, Hospital đối chiếu lại trước khi thử tiếp. Thao tác gọi cũng có thể gửi lại an toàn.
+Trạng thái đọc từ Core mỗi lần làm mới. Lượt đã hủy có mục riêng. Lượt chưa đọc được trạng thái xuất hiện ở mục cần kiểm tra. Lỗi gọi vào khám hiển thị ngay tại lượt liên quan. Gửi lại cùng người bệnh và phiếu trả về lượt đã có. Khi mất phản hồi ghi dữ liệu, Hospital đối chiếu lại trước khi thử tiếp. Thao tác gọi cũng có thể gửi lại an toàn.
 
 Phạm vi demo: một tiến trình ghi Hospital, tối đa 100 bản ghi. Chạm giới hạn thì chặn tiếp nhận mới. Core chưa cung cấp transaction chung giữa workflow và data; lỗi giữa hai bước có thể để lại workflow chưa gắn bản ghi, được tái sử dụng bằng cùng khóa khi gửi lại. Chưa cam kết chạy nhiều replica hoặc xử lý đồng thời từ nhiều writer.
 

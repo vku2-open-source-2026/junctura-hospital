@@ -5,6 +5,10 @@
 ## Unreleased
 
 - Check the provider's data unit, align allergy matching with Pharmacy, clarify allergy consent, and add a copyable prescription code for Pharmacy.
+- Trim pasted patient identifiers before validation in intake and emergency access.
+- Keep emergency reasons editable through confirmation, show the viewing countdown, and clarify history statuses.
+- Show cancelled visits separately and keep call failures on the affected queue row.
+- Clarify that Hospital access requires an authorized physician account.
 
 ## [0.3.0] - 2026-12-04
 

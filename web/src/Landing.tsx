@@ -38,9 +38,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
       { title: "Khám và kê đơn", text: "Xem tóm tắt từ trạm, ghi nhận khám, kê đơn có kiểm tra dị ứng." },
       { title: "Lập hồ sơ chi phí", text: "Gửi hồ sơ chi phí tối thiểu để bảo hiểm đối chiếu." },
     ] }}
-    audiences={{ title: "Dành cho đội ngũ bệnh viện", items: [
-      { title: "Bác sĩ", text: "Theo dõi người bệnh trong ca khám, biết dữ liệu đến từ đâu." },
-      { title: "Nhân viên tiếp nhận", text: "Mở phiếu chuyển tuyến và sắp xếp hàng đợi khám." },
+    audiences={{ title: "Dành cho bác sĩ bệnh viện", items: [
+      { title: "Bác sĩ", text: "Tiếp nhận người bệnh, theo dõi hàng đợi và xem nguồn thông tin trong ca khám." },
     ] }}
     trust={{ title: "Riêng tư là mặc định", items: [
       { title: "Đăng nhập qua Junctura", text: "Mật khẩu chỉ nhập trên trang của Junctura, Hospital không lưu mật khẩu." },
@@ -49,8 +48,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
     ] }}
     faq={{ title: "Câu hỏi thường gặp", items: [
       { q: "Bản này đã dùng để khám bệnh thật chưa?", a: "Chưa. Đây là bản demo với dữ liệu giả lập, không dùng để điều trị thực tế." },
-      { q: "Ai đăng nhập được?", a: "Chỉ tài khoản bác sĩ và nhân viên bệnh viện do đơn vị cấp trên Junctura." },
+      { q: "Ai có thể sử dụng Hospital?", a: "Hospital chỉ dành cho tài khoản bác sĩ của bệnh viện đã được cấp quyền trên Junctura." },
     ] }}
-    cta={{ title: "Sẵn sàng cho ca khám hôm nay?", lead: "Đăng nhập bằng tài khoản Junctura của bệnh viện." }}
+    cta={{ title: "Sẵn sàng cho ca khám hôm nay?", lead: "Đăng nhập bằng tài khoản Junctura dành cho bác sĩ của bệnh viện." }}
     footer={{ links: [{ label: "Mã nguồn", href: SOURCE }, { label: "Báo lỗi", href: `${SOURCE}/issues` }] }} />;
 }
