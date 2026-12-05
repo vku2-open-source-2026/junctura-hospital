@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Let physicians complete visits or cancel unexamined visits with a reason, and keep prescriptions and costs available after completion.
 - Check the provider's data unit, align allergy matching with Pharmacy, clarify allergy consent, and add a copyable prescription code for Pharmacy.
 - Trim pasted patient identifiers before validation in intake and emergency access.
 - Keep emergency reasons editable through confirmation, show the viewing countdown, and clarify history statuses.

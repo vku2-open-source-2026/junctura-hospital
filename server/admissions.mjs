@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isCoreError } from "./core.mjs";
 import { validateLookup, ReferralError } from "./referrals.mjs";
 export const COLLECTION = "hospital_admissions_v1";
+export const EXAM_NOTES = "hospital_exam_notes_v1";
 export const WORKFLOW_KEY = "junctura_hospital_intake_v1";
 const KIND = "hospital-admission/v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,6 +27,11 @@ export function validateAdmission(body, year = new Date().getFullYear()) {
       !["male", "female", "unknown"].includes(body.sex) || (body.birthYear !== null && (!Number.isInteger(body.birthYear) || body.birthYear < 1900 || body.birthYear > year))) throw new AdmissionError(400, "invalid_admission");
   return { ...input, patientName: name, birthYear: body.birthYear, sex: body.sex };
 }
+function validCancellationReason(reason) {
+  if (typeof reason !== "string" || !reason.isWellFormed() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(reason)) return false;
+  const length = [...reason].length;
+  return length >= 5 && length <= 200;
+}
 export function createAdmissions({ junctura, appId, facility, lookupReferral }) {
   // Explicitly one Hospital writer process in this bounded demo. Core owns durable records and workflow reservations.
   let tail = Promise.resolve();
@@ -43,6 +49,8 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
         typeof d.definitionId !== "string" || !["routine", "urgent", "emergency"].includes(d.urgency) ||
         typeof d.patientName !== "string" || !uuid.test(d.patientSubject ?? "") || typeof d.referralId !== "string" ||
         d.operationId !== admissionKey(appId, d.patientSubject, d.referralId)) throw new AdmissionError(502, "invalid_admission_record");
+    if (d.outcome !== undefined && !(d.outcome?.status === "done" ||
+        (d.outcome?.status === "cancelled" && validCancellationReason(d.outcome.reason)))) throw new AdmissionError(502, "invalid_admission_record");
     return row;
   }
   async function records() {
@@ -71,18 +79,53 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
   async function view(row) {
     checked(row);
     const d = row.data;
-    const flow = await readExecution(row);
+    const status = d.outcome?.status ?? { running: "waiting", completed: "called", cancelled: "cancelled" }[(await readExecution(row)).status];
     return { id: row.id, patientSubject: d.patientSubject, patientName: d.patientName, birthYear: d.birthYear, sex: d.sex,
       referralId: d.referralId, fromFacility: d.fromFacility, toFacility: d.toFacility, urgency: d.urgency, admittedAt: row.created_at,
-      status: { running: "waiting", completed: "called", cancelled: "cancelled" }[flow.status] };
+      status, ...(d.outcome?.status === "cancelled" ? { cancellationReason: d.outcome.reason } : {}) };
   }
+  const recordPath = id => `/v2/data/${COLLECTION}/${id}`;
   async function ownRecord(id) {
     if (!uuid.test(id ?? "")) throw new AdmissionError(400, "invalid_admission_id");
-    try { return checked(await junctura.getRecord(COLLECTION, id)); }
+    try {
+      const response = await junctura.request(recordPath(id));
+      return { row: checked(await response.json()), etag: response.headers?.get("etag") };
+    }
     catch (error) { if (error.status === 404) throw new AdmissionError(404, "admission_not_found"); throw error; }
   }
+  async function transition(id, status, actor, reason) {
+    const { row, etag } = await ownRecord(id);
+    const matches = record => record.data.outcome?.status === status && record.data.outcome.reason === reason;
+    if (matches(row)) return { admission: await view(row) };
+    const current = await view(row);
+    if (status === "done" ? current.status !== "called" : !["waiting", "called"].includes(current.status))
+      throw new AdmissionError(409, "admission_status_conflict");
+    if (!etag || !/^"[^"]+"$/.test(etag)) throw new AdmissionError(503, "admissions_unavailable");
+    if (status === "cancelled") {
+      const query = new URLSearchParams({ limit: "1", "where[admissionId]": `eq:${JSON.stringify(id)}` });
+      const notes = await (await junctura.request(`/v2/data/${EXAM_NOTES}?${query}`)).json();
+      if (!Array.isArray(notes.items)) throw new AdmissionError(502, "invalid_note_record");
+      if (notes.items.length) throw new AdmissionError(409, "admission_has_exam_notes");
+    }
+    const outcome = { status, changedAt: new Date().toISOString(), changedBy: { subject: actor.subject, displayName: actor.displayName },
+      ...(status === "cancelled" ? { reason } : {}) };
+    try {
+      const updated = await (await junctura.request(recordPath(id), {
+        method: "PATCH", ifMatch: etag, json: { data: { ...row.data, outcome } },
+      })).json();
+      return { admission: await view(updated) };
+    } catch (error) {
+      const stale = error.status === 412 || error.status === 428;
+      if (!stale && isCoreError(error) && error.status < 500) throw error;
+      const { row: fresh } = await ownRecord(id);
+      if (matches(fresh)) return { admission: await view(fresh) };
+      if (stale || fresh.data.outcome) throw new AdmissionError(409, "admission_status_conflict");
+      throw new AdmissionError(503, "admission_status_pending");
+    }
+  }
   return {
-    get: id => guard(async () => view(await ownRecord(id))),
+    withWriteLock: serial,
+    get: id => guard(async () => view((await ownRecord(id)).row)),
     list: () => guard(async () => {
       const { rows, atCapacity } = await records(); const items = [];
       // Bounded batches protect the Core engine from a 100-request burst.
@@ -124,7 +167,7 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
       return { admission: await view(row), created: true };
     })),
     call: id => serial(() => guard(async () => {
-      const row = await ownRecord(id); const current = await view(row);
+      const { row } = await ownRecord(id); const current = await view(row);
       if (current.status === "cancelled") throw new AdmissionError(409, "admission_cancelled");
       if (current.status === "waiting") {
         const taskId = await waitingTask(row.data.workflowId);
@@ -137,8 +180,16 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
           if ((await readExecution(row)).status !== "running") break;
           await delay(250);
         }
+        return { admission: await view((await ownRecord(id)).row) };
       }
-      return { admission: await view(row) };
+      return { admission: current };
+    })),
+    complete: (id, actor) => serial(() => guard(() => transition(id, "done", actor))),
+    cancel: (id, body, actor) => serial(() => guard(() => {
+      const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+      if (!body || Array.isArray(body) || Object.keys(body).length !== 1 || !Object.hasOwn(body, "reason") || !validCancellationReason(reason))
+        throw new AdmissionError(400, "invalid_cancellation_reason");
+      return transition(id, "cancelled", actor, reason);
     })),
   };
 }

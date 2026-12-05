@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { AlertBanner, Badge, Button, EmptyState, ErrorState, PermissionState, QueueList, Section, SelectField, Skeleton, TextField } from "@junctura/health-ui";
+import { AlertBanner, Badge, Button, Dialog, EmptyState, ErrorState, PermissionState, QueueList, Section, SelectField, Skeleton, TextAreaField, TextField } from "@junctura/health-ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, callAdmission, confirmAdmission, listAdmissions, type Admission, type DemoCase, type ReferralResult } from "./api";
+import { ApiError, callAdmission, cancelAdmission, completeAdmission, confirmAdmission, listAdmissions, type Admission, type DemoCase, type ReferralResult } from "./api";
 import type { OidcSettings } from "./auth";
 import { ReferralFailure } from "./ReferralFailure";
 export function AdmissionFailure({ error }: { error: unknown }) {
@@ -58,65 +58,93 @@ export function AdmissionForm({ settings, result, suggested, onShowQueue }: { se
 export function HospitalQueue({ settings, onIntake, onExamine }: { settings: OidcSettings; onIntake: () => void; onExamine?: (id: string) => void }) {
   const [items, setItems] = useState<Admission[] | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [callError, setCallError] = useState<{ id: string; message: string } | null>(null);
+  const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Admission | null>(null);
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [capacity, setCapacity] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    const controller = new AbortController(); setError(null); setCallError(null); setItems(null);
+    const controller = new AbortController(); setError(null); setActionError(null); setItems(null);
     listAdmissions(settings, controller.signal).then(value => { if (!controller.signal.aborted) { setItems(value.items); setCapacity(value.atCapacity); } })
       .catch(failure => { if (!controller.signal.aborted) setError(failure); });
     return () => controller.abort();
   }, [settings.issuer, settings.clientId, refresh]);
-  async function call(item: Admission) {
-    setBusy(true); setCallError(null);
+  const reasonLength = [...reason.trim()].length;
+  async function update(item: Admission, action: "call" | "complete" | "cancel") {
+    setBusy(true); setActionError(null);
     try {
-      const { admission } = await callAdmission(settings, item.id);
-      if (admission.status === "waiting") {
-        setCallError({ id: item.id, message: "Chưa xác nhận được lượt gọi. Hãy làm mới hàng đợi để kiểm tra." });
-      } else {
+      const { admission } = action === "call" ? await callAdmission(settings, item.id)
+        : action === "complete" ? await completeAdmission(settings, item.id)
+          : await cancelAdmission(settings, item.id, reason.trim());
+      if (action === "call" && admission.status === "waiting") {
+        setActionError({ id: item.id, message: "Chưa xác nhận được lượt gọi. Hãy làm mới hàng đợi để kiểm tra." });
+      } else if (action === "call") {
         setRefresh(value => value + 1);
+      } else {
+        setItems(values => values?.map(value => value.id === item.id ? admission : value) ?? null);
+        setCancelTarget(null);
       }
     } catch (failure) {
-      const message = failure instanceof ApiError && failure.code === "admission_cancelled"
-        ? "Lượt này đã hủy. Hãy làm mới hàng đợi."
-        : failure instanceof ApiError && failure.status === 401
-          ? "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để gọi vào khám."
-          : "Chưa gọi được người bệnh này. Hãy thử lại hoặc làm mới hàng đợi.";
-      setCallError({ id: item.id, message });
+      const code = failure instanceof ApiError ? failure.code : null;
+      const message = failure instanceof ApiError && failure.status === 401 ? "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục."
+        : code === "admission_cancelled" ? "Lượt này đã hủy. Hãy làm mới hàng đợi."
+        : code === "admission_has_exam_notes" ? "Lượt này đã có ghi nhận khám nên không thể hủy."
+        : code === "invalid_cancellation_reason" ? "Nhập lý do hủy từ 5 đến 200 ký tự."
+        : code === "admission_status_conflict" ? "Thao tác này không phù hợp với trạng thái hiện tại. Hãy làm mới hàng đợi."
+        : action === "call" ? "Chưa gọi được người bệnh này. Hãy thử lại hoặc làm mới hàng đợi."
+        : "Chưa xác nhận được kết quả. Hãy làm mới hàng đợi để kiểm tra.";
+      setActionError({ id: item.id, message });
     }
     finally { setBusy(false); }
   }
   const waiting = items?.filter(item => item.status === "waiting") ?? [];
   const called = items?.filter(item => item.status === "called") ?? [];
+  const done = items?.filter(item => item.status === "done") ?? [];
   const cancelled = items?.filter(item => item.status === "cancelled") ?? [];
-  const other = items?.filter(item => !["waiting", "called", "cancelled"].includes(item.status)) ?? [];
+  const other = items?.filter(item => !["waiting", "called", "done", "cancelled"].includes(item.status)) ?? [];
   const rows = (values: Admission[]) => values.map((item,index) => ({ id:item.id,ticket:String(index+1).padStart(2,"0"),name:item.patientName,
     meta:[item.birthYear ? `Sinh ${item.birthYear}` : "Năm sinh: Chưa rõ", item.referralId].join(" · "),since:item.status === "waiting" ? item.admittedAt : undefined,
     flags:<>
       <Badge tone={item.urgency === "routine" ? "neutral" : "warn"}>Phiếu: {{routine:"Thông thường",urgent:"Khẩn",emergency:"Cấp cứu"}[item.urgency]}</Badge>
-      {callError?.id === item.id && <span role="alert" className="basis-full text-sm text-danger">{callError.message}</span>}
+      {item.status === "called" && <Button variant="secondary" disabled={busy} aria-label={`Đã khám xong: ${item.patientName}`} onClick={() => void update(item, "complete")}>Đã khám xong</Button>}
+      {(item.status === "waiting" || item.status === "called") && <Button variant="ghost" disabled={busy} aria-label={`Hủy lượt: ${item.patientName}`}
+        onClick={() => { setActionError(null); setReason(""); setCancelTarget(item); }}>Hủy lượt</Button>}
+      {actionError?.id === item.id && cancelTarget?.id !== item.id && <span role="alert" className="basis-full text-sm text-danger">{actionError.message}</span>}
     </>,
-    note:item.fromFacility,
+    note:item.cancellationReason ? `Lý do hủy: ${item.cancellationReason}` : item.fromFacility,
   }));
   return <div className="space-y-6">
     <div className="flex flex-wrap gap-2"><Button onClick={onIntake}>Tiếp nhận người bệnh</Button><Button variant="secondary" onClick={() => setRefresh(value => value + 1)} disabled={busy}>Làm mới hàng đợi</Button></div>
     <p className="text-sm text-muted">Sắp theo mức khẩn ghi trên phiếu rồi thời gian tiếp nhận. Vị trí hiển thị không phải số vé cố định. Đã gọi vào khám không đồng nghĩa đã khám xong.</p>
     {error ? <AdmissionFailure error={error} /> : null}
-    {busy && <p role="status">Đang cập nhật quy trình trên Junctura…</p>}
+    {busy && <p role="status">Đang cập nhật lượt tiếp nhận…</p>}
     {!items && !error && <Skeleton lines={5} />}
     {items?.length === 0 && <EmptyState title="Chưa có lượt tiếp nhận">Mở Tiếp nhận, tra cứu phiếu và xác nhận đúng người bệnh để đưa vào hàng đợi.</EmptyState>}
     {items && items.length > 0 && <>
       <Section title="Đang chờ gọi vào khám" count={waiting.length}>
         <fieldset disabled={busy} className="min-w-0">
           <QueueList label="Người bệnh đang chờ" items={rows(waiting)}
-            onCall={row => { const item = waiting.find(value => value.id === row.id); if (item) void call(item); }} callLabel="Gọi vào khám" />
+            onCall={row => { const item = waiting.find(value => value.id === row.id); if (item) void update(item, "call"); }} callLabel="Gọi vào khám" />
         </fieldset>
       </Section>
       <Section title="Đã gọi vào khám" count={called.length}><QueueList label="Người bệnh đã được gọi" items={rows(called)} onOpen={onExamine ? row => onExamine(row.id) : undefined} openLabel="Mở khám" /></Section>
+      {done.length > 0 && <Section title="Đã khám xong" count={done.length}><QueueList label="Lượt đã khám xong" items={rows(done)} onOpen={onExamine ? row => onExamine(row.id) : undefined} openLabel="Mở hồ sơ" /></Section>}
       {cancelled.length > 0 && <Section title="Đã hủy lượt" count={cancelled.length}><QueueList label="Lượt đã hủy" items={rows(cancelled)} /></Section>}
       {other.length > 0 && <Section title="Cần kiểm tra trạng thái"><QueueList label="Lượt cần kiểm tra" items={rows(other)} /><p className="text-sm text-muted">Chưa đọc được trạng thái của các lượt này. Hãy làm mới hàng đợi hoặc liên hệ quản trị viên.</p></Section>}
     </>}
+    <Dialog open={cancelTarget !== null} title="Xác nhận hủy lượt" onClose={() => { if (!busy) setCancelTarget(null); }}
+      footer={<>
+        <Button variant="secondary" disabled={busy} onClick={() => setCancelTarget(null)}>Quay lại</Button>
+        <Button variant="danger" loading={busy} disabled={reasonLength < 5 || reasonLength > 200}
+          onClick={() => { if (cancelTarget) void update(cancelTarget, "cancel"); }}>Xác nhận hủy lượt</Button>
+      </>}>
+      {cancelTarget && <div className="space-y-3">
+        <p>Hủy lượt của <strong>{cancelTarget.patientName}</strong> ({cancelTarget.referralId})? Chỉ hủy được khi chưa lưu ghi nhận khám.</p>
+        <TextAreaField label="Lý do hủy" hint="Nhập từ 5 đến 200 ký tự." rows={3} required disabled={busy} value={reason} onChange={event => setReason(event.target.value)} />
+        {actionError?.id === cancelTarget.id && <p role="alert" className="text-sm text-danger">{actionError.message}</p>}
+      </div>}
+    </Dialog>
     {capacity && <AlertBanner level="notice" title="Đã chạm giới hạn demo">Chỉ đọc tối đa 100 bản ghi; hệ thống chặn tiếp nhận mới để không bỏ sót dữ liệu phía sau giới hạn này.</AlertBanner>}
   </div>;
 }

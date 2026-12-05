@@ -50,7 +50,8 @@ export async function lookupReferral(settings: OidcSettings, input: { patientSub
 export interface Admission {
   id: string; patientSubject: string; patientName: string; birthYear: number | null; sex: string;
   referralId: string; urgency: "routine" | "urgent" | "emergency"; admittedAt: string;
-  fromFacility?: string; toFacility?: string; status: "waiting" | "called" | "cancelled" | "unavailable";
+  fromFacility?: string; toFacility?: string; status: "waiting" | "called" | "done" | "cancelled" | "unavailable";
+  cancellationReason?: string;
 }
 export interface IdentityInput { patientName: string; birthYear: number | null; sex: string; identityConfirmed: boolean }
 export interface DemoCase { patientSubject: string; referralId: string; patientName: string; birthYear: number; sex: string; label: string; expected: string }
@@ -68,6 +69,8 @@ async function hospitalRequest<T>(settings: OidcSettings, path: string, body?: u
 export const listAdmissions = (settings: OidcSettings, signal?: AbortSignal) => hospitalRequest<{items: Admission[]; atCapacity: boolean; limit: number}>(settings, "/api/admissions", undefined, signal);
 export const confirmAdmission = (settings: OidcSettings, input: IdentityInput & {patientSubject: string; referralId: string}, signal?: AbortSignal) => hospitalRequest<{admission: Admission; created: boolean}>(settings, "/api/admissions", input, signal);
 export const callAdmission = (settings: OidcSettings, id: string) => hospitalRequest<{admission: Admission}>(settings, `/api/admissions/${encodeURIComponent(id)}/call`, {});
+export const completeAdmission = (settings: OidcSettings, id: string) => hospitalRequest<{admission: Admission}>(settings, `/api/admissions/${encodeURIComponent(id)}/complete`, {});
+export const cancelAdmission = (settings: OidcSettings, id: string, reason: string) => hospitalRequest<{admission: Admission}>(settings, `/api/admissions/${encodeURIComponent(id)}/cancel`, { reason });
 export const getDemoCases = (settings: OidcSettings, signal?: AbortSignal) => hospitalRequest<{items: DemoCase[]}>(settings, "/api/demo/referrals", undefined, signal);
 
 export interface PrevisitSummary {
