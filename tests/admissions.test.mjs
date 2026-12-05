@@ -243,7 +243,7 @@ test("cancellation checks all matching notes and shares the note writer's lock",
   assert.equal(second.reason.code, "patient_not_called");
 });
 
-test("completed examinations remain readable and support prescriptions and costs, while cancelled visits reject writes", async () => {
+test("completed examinations remain readable and support prescriptions and costs, while cancelled visits reject examination access", async () => {
   const f = fixture();
   const examinations = createExaminations({ junctura: f.sdk, admissions: f.admissions,
     lookupSummary: async patientSubject => ({ patientSubject, summary: {} }) });
@@ -271,6 +271,7 @@ test("completed examinations remain readable and support prescriptions and costs
   assert.equal((await costs.create({ ...costInput, requestId: randomUUID() }, actor)).created, true);
   const cancelled = (await f.admissions.admit({ ...body, referralId: "CT-CANCEL" }, actor)).admission.id;
   await f.admissions.cancel(cancelled, cancellation, actor);
+  await assert.rejects(examinations.open({ admissionId: cancelled }), { status: 409, code: "patient_not_called" });
   await assert.rejects(examinations.save(noteInput(cancelled), actor), { code: "patient_not_called" });
   await assert.rejects(prescriptions.issue({ ...rxInput, admissionId: cancelled }, actor), { code: "patient_not_called" });
   await assert.rejects(costs.create({ ...costInput, admissionId: cancelled }, actor), { code: "patient_not_called" });

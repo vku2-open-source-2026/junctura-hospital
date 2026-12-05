@@ -159,6 +159,8 @@ Lưu dùng request UUID cố định cho một lần thao tác. Mất phản h�
 
 Giới hạn demo: một tiến trình ghi Hospital, tối đa 100 ghi nhận cho toàn ứng dụng. Đọc hồ sơ trong giới hạn và chặn ghi mới khi đầy. Hospital đối chiếu và gộp các bản cùng mã yêu cầu khi đọc. Không cam kết ghi đúng một lần giữa nhiều replica hoặc khi yêu cầu bị treo ở Core. Bác sĩ dùng nút **Đã khám xong** để kết thúc lượt sau khi lưu ghi nhận.
 
+Trong Hàng đợi, chọn **Mở hồ sơ** ở lượt đã khám xong để xem lại các ghi nhận đã lưu. Bác sĩ vẫn có thể chọn **Kê đơn từ ghi nhận này** hoặc **Lập chi phí từ ghi nhận này**.
+
 ### Thử phần Khám với An
 
 Sau khi Core, provider Clinic và Hospital hoạt động, An đã được tiếp nhận/gọi vào khám:

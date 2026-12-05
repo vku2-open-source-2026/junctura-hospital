@@ -245,6 +245,48 @@ test("queue completes a called visit and confirms cancellation with a reason bef
   assert.ok(seen.getByText(blocked.patientName));
 });
 
+for (const [status, hasNote] of [["called", true], ["done", true], ["done", false], ["cancelled", true]]) {
+  test(`examination shows the right actions for ${status} with ${hasNote ? "a saved note" : "no notes"}`, options, async t => {
+    const admission = { id: "55555555-5555-4555-8555-555555555555", patientSubject: subject, patientName: "Người bệnh giả lập",
+      birthYear: 1990, sex: "unknown", referralId: "CT-TEST", status };
+    const note = { id: "note", reason: "Đau họng", findings: "Họng đỏ", diagnosis: { code: "J02", name: "Viêm họng" },
+      plan: "Theo dõi tại nhà", createdBy: { displayName: "Bác sĩ giả lập" }, createdAt: "2026-12-05T10:00:00Z" };
+    t.mock.method(globalThis, "fetch", async path => {
+      if (path === "/api/admissions") return Response.json({ items: [] });
+      assert.equal(path, "/api/examinations/open");
+      return Response.json({ admission, notes: hasNote ? [note] : [], atCapacity: false });
+    });
+    const onPrescribe = t.mock.fn(), onCosts = t.mock.fn();
+    const view = testing.render(createElement(load("./Examination").Examination, {
+      settings, initialId: admission.id, onQueue() {}, onPrescribe, onCosts,
+    }));
+    await view.findByText("Ghi nhận tại bệnh viện");
+    const saveButton = view.queryByRole("button", { name: "Lưu ghi nhận khám" });
+    if (status === "called") {
+      assert.ok(saveButton);
+    } else {
+      assert.equal(saveButton, null);
+      assert.equal(view.queryAllByRole("textbox").length, 0);
+      assert.ok(view.getByText("Ghi nhận đã lưu ở chế độ chỉ đọc."));
+    }
+    if (hasNote) {
+      const saved = testing.within(view.getByRole("list", { name: "Các ghi nhận khám tại bệnh viện" }));
+      for (const value of [note.reason, note.findings, "J02 · Viêm họng", note.plan]) assert.ok(saved.getByText(value));
+      if (status === "called" || status === "done") {
+        testing.fireEvent.click(saved.getByRole("button", { name: "Kê đơn từ ghi nhận này" }));
+        testing.fireEvent.click(saved.getByRole("button", { name: "Lập chi phí từ ghi nhận này" }));
+        assert.deepEqual(onPrescribe.mock.calls[0].arguments, [admission.id, note.id]);
+        assert.deepEqual(onCosts.mock.calls[0].arguments, [admission.id, note.id]);
+      } else {
+        assert.equal(saved.queryAllByRole("button").length, 0);
+      }
+    } else {
+      assert.ok(view.getByText("Chưa có ghi nhận khám"));
+      assert.doesNotMatch(view.container.textContent, /Nhập kết quả khám bên trên/);
+    }
+  });
+}
+
 test("landing and the 403 page explain the doctor requirement for a non-physician", options, async t => {
   const staff = buildStaff({ users: [
     { app: "junctura-hospital", role: "receptionist", subject: "reception", username: "reception" },
