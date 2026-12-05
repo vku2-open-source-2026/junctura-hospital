@@ -189,6 +189,62 @@ test("queue shows cancelled visits separately and only the failed row shows a ca
   assert.equal(request.mock.calls.at(-1).arguments[0], "/api/admissions/second/call");
 });
 
+test("queue completes a called visit and confirms cancellation with a reason before moving the visit", options, async t => {
+  const user = userEvent.setup();
+  const row = { admittedAt: "2026-12-05T10:00:00Z", urgency: "routine", referralId: "CT-TEST" };
+  const waiting = { ...row, id: "waiting", patientName: "Ca đang chờ", status: "waiting" };
+  const called = { ...row, id: "called", patientName: "Ca đã gọi", status: "called" };
+  const blocked = { ...called, id: "with-note", patientName: "Ca có ghi nhận" };
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (path, init) => {
+    if (path === "/api/admissions") return Response.json({ items: [waiting, called, blocked], atCapacity: false });
+    const body = JSON.parse(init.body);
+    requests.push([path, body]);
+    if (path === "/api/admissions/called/complete") return Response.json({ admission: { ...called, status: "done" } });
+    if (path === "/api/admissions/waiting/cancel") return Response.json({ admission: { ...waiting, status: "cancelled", cancellationReason: body.reason } });
+    return Response.json({ error: "admission_has_exam_notes" }, { status: 409 });
+  });
+  const onExamine = t.mock.fn();
+  const view = testing.render(createElement(load("./Admissions").HospitalQueue, { settings, onIntake() {}, onExamine }));
+  const active = testing.within(await view.findByRole("list", { name: "Người bệnh đang chờ" }));
+  const seen = testing.within(view.getByRole("list", { name: "Người bệnh đã được gọi" }));
+  assert.equal(active.queryByRole("button", { name: /Đã khám xong/ }), null);
+  await user.click(seen.getByRole("button", { name: "Đã khám xong: Ca đã gọi" }));
+  const done = testing.within(await view.findByRole("list", { name: "Lượt đã khám xong" }));
+  assert.equal(seen.queryByText(called.patientName), null);
+  assert.equal(done.queryByRole("button", { name: /Hủy lượt/ }), null);
+  await user.click(done.getByRole("button", { name: "Mở hồ sơ: Ca đã gọi" }));
+  assert.deepEqual(onExamine.mock.calls[0].arguments, [called.id]);
+
+  await user.click(active.getByRole("button", { name: "Hủy lượt: Ca đang chờ" }));
+  let dialog = testing.within(view.getByRole("dialog", { name: "Xác nhận hủy lượt" }));
+  let confirm = dialog.getByRole("button", { name: "Xác nhận hủy lượt" });
+  assert.equal(confirm.disabled, true);
+  const input = dialog.getByRole("textbox", { name: "Lý do hủy" });
+  testing.fireEvent.change(input, { target: { value: " abc " } });
+  assert.equal(confirm.disabled, true);
+  testing.fireEvent.change(input, { target: { value: "a".repeat(201) } });
+  assert.equal(confirm.disabled, true);
+  testing.fireEvent.change(input, { target: { value: " Người bệnh xin về " } });
+  assert.equal(confirm.disabled, false);
+  assert.equal(requests.length, 1);
+  await user.click(confirm);
+  const cancelled = testing.within(await view.findByRole("list", { name: "Lượt đã hủy" }));
+  assert.equal(view.queryByRole("button", { name: "Gọi vào khám: Ca đang chờ" }), null);
+  assert.ok(cancelled.getByText(/Lý do hủy: Người bệnh xin về/));
+  assert.equal(cancelled.queryByRole("button"), null);
+  assert.deepEqual(requests, [["/api/admissions/called/complete", {}], ["/api/admissions/waiting/cancel", { reason: "Người bệnh xin về" }]]);
+
+  await user.click(seen.getByRole("button", { name: "Hủy lượt: Ca có ghi nhận" }));
+  dialog = testing.within(view.getByRole("dialog", { name: "Xác nhận hủy lượt" }));
+  confirm = dialog.getByRole("button", { name: "Xác nhận hủy lượt" });
+  await user.type(dialog.getByRole("textbox", { name: "Lý do hủy" }), "Người bệnh xin về");
+  await user.click(confirm);
+  assert.match((await dialog.findByRole("alert")).textContent, /đã có ghi nhận khám nên không thể hủy/);
+  await user.click(dialog.getByRole("button", { name: "Quay lại" }));
+  assert.ok(seen.getByText(blocked.patientName));
+});
+
 test("landing and the 403 page explain the doctor requirement for a non-physician", options, async t => {
   const staff = buildStaff({ users: [
     { app: "junctura-hospital", role: "receptionist", subject: "reception", username: "reception" },

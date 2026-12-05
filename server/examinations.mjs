@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { ExaminationError } from "./previsit.mjs";
-import { AdmissionError } from "./admissions.mjs";
+import { AdmissionError, EXAM_NOTES as NOTES } from "./admissions.mjs";
 import { isCoreError } from "./core.mjs";
-export const NOTES = "hospital_exam_notes_v1";
+export { NOTES };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const exact = (body, keys) =>
   body &&
@@ -56,11 +56,11 @@ const same = (a, b) =>
   a.diagnosis.name === b.diagnosis.name;
 export function createExaminations({ junctura, admissions, lookupSummary }) {
   let tail = Promise.resolve();
-  const serial = (fn) => {
+  const serial = admissions?.withWriteLock ?? (fn => {
     const result = tail.then(fn);
     tail = result.catch(() => {});
     return result;
-  };
+  });
   const guard = async (fn) => {
     try {
       if (!junctura)
@@ -72,11 +72,11 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
       throw new ExaminationError(503, "examinations_unavailable");
     }
   };
-  async function patient(body) {
+  async function patient(body, allowed = ["called", "done"]) {
     if (!exact(body, ["admissionId"]) || !uuid.test(body.admissionId ?? ""))
       throw new ExaminationError(400, "invalid_examination");
     const admission = await admissions.get(body.admissionId);
-    if (admission.status !== "called")
+    if (!allowed.includes(admission.status))
       throw new ExaminationError(409, "patient_not_called");
     return admission;
   }
@@ -182,7 +182,7 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
       serial(() =>
         guard(async () => {
           const input = validateNote(body);
-          const admission = await patient({ admissionId: input.admissionId });
+          const admission = await patient({ admissionId: input.admissionId }, ["called"]);
           const result = await records();
           const prior = result.rows.find(
             (row) => row.data.requestId === input.requestId,

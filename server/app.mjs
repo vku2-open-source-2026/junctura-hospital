@@ -73,8 +73,8 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
           const emergencyAction = /^\/api\/emergency\/(access|end)$/.exec(path)?.[1];
           const rxAction = /^\/api\/prescriptions\/(open|check|issue)$/.exec(path)?.[1];
           const examAction = /^\/api\/examinations\/(open|summary|notes)$/.exec(path)?.[1];
-          const callMatch = /^\/api\/admissions\/([0-9a-f-]{36})\/call$/.exec(path);
-          if (path === "/api/referrals/lookup" || path === "/api/admissions" || callMatch || examAction || rxAction || emergencyAction || costAction) {
+          const admissionAction = /^\/api\/admissions\/([0-9a-f-]{36})\/(call|complete|cancel)$/.exec(path);
+          if (path === "/api/referrals/lookup" || path === "/api/admissions" || admissionAction || examAction || rxAction || emergencyAction || costAction) {
             if (req.method !== "POST") return send(405, { error: "method_not_allowed" });
             if (url.search) return send(400, { error: "invalid_lookup" });
             if (!/^application\/json(;|$)/i.test(req.headers["content-type"] ?? "")) return send(415, { error: "json_required" });
@@ -97,9 +97,16 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
             const disconnect = () => cancellation.abort();
             res.once("close", disconnect);
             try {
-              if (callMatch && (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length)) return send(400, { error: "empty_object_required" });
+              if (admissionAction) {
+                const [, id, action] = admissionAction;
+                if (action !== "cancel" && (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length)) return send(400, { error: "empty_object_required" });
+                const result = action === "cancel" ? await admissions.cancel(id, body, user)
+                  : action === "complete" ? await admissions.complete(id, user) : await admissions.call(id);
+                if (!res.destroyed) return send(200, result);
+                return;
+              }
               const result = costAction ? await (costAction === "open" ? costs.open(body) : costs.create(body,user)) : emergencyAction ? await (emergencyAction === "access" ? emergency.access(body,user,cancellation.signal) : emergency.end(body,user)) : rxAction ? await (rxAction === "open" ? prescriptions.open(body) : rxAction === "check" ? prescriptions.check(body,cancellation.signal) : prescriptions.issue(body,user,cancellation.signal)) : examAction ? await (examAction === "open" ? examinations.open(body) : examAction === "summary" ? examinations.summary(body, cancellation.signal) : examinations.save(body, user)) : path === "/api/referrals/lookup" ? await lookupReferral(body, cancellation.signal)
-                : callMatch ? await admissions.call(callMatch[1]) : await admissions.admit(body, user, cancellation.signal);
+                : await admissions.admit(body, user, cancellation.signal);
               if (!res.destroyed) return send((path === "/api/admissions" || examAction === "notes" || rxAction === "issue" || costAction === "create") && result.created ? 201 : 200, result);
               return;
             } finally { res.off("close", disconnect); }

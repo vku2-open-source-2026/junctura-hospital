@@ -76,10 +76,14 @@ Biến môi trường ưu tiên hơn file env của Health. Khi chạy trực ti
 - GET /api/me: danh tính bác sĩ đã xác minh; yêu cầu Bearer token.
 - POST /api/referrals/lookup: tra cứu qua Core; body JSON chỉ có `patientSubject` (Keycloak sub dạng UUID) và `referralId`, yêu cầu tài khoản physician. Không gửi mã qua URL.
 
-- GET /api/admissions: hàng đợi từ collection riêng của Hospital trên Core và trạng thái workflow.
+- GET /api/admissions: danh sách lượt tiếp nhận với trạng thái `waiting`, `called`, `done`, `cancelled` hoặc `unavailable`. Lượt hủy từ Hospital có thêm `cancellationReason`.
 - POST /api/admissions: xác nhận tiếp nhận; chỉ nhận `patientSubject`, `referralId`, `patientName`, `birthYear` (số hoặc null), `sex` (male/female/unknown), `identityConfirmed: true`.
 - POST /api/admissions/{id}/call: body `{}`, gọi vào khám bằng hoàn tất bước chờ của BPMN.
+- POST /api/admissions/{id}/complete: body `{}`, chuyển lượt `called` sang `done`.
+- POST /api/admissions/{id}/cancel: body `{ "reason": "Người bệnh xin về" }`. Chuyển lượt `waiting` hoặc `called` chưa có ghi nhận khám sang `cancelled`. Nhập lý do từ 5 đến 200 ký tự sau khi bỏ khoảng trắng hai đầu.
 - GET /api/demo/referrals: mẫu giả lập, chỉ bật trong demo và sau xác thực bác sĩ.
+
+`complete` và `cancel` trả `200` với `{ admission }`, kể cả khi gửi lại cùng thao tác và lý do. Trạng thái không phù hợp hoặc xung đột cập nhật trả `409 admission_status_conflict`. Nếu đã lưu ghi nhận khám, hủy trả `409 admission_has_exam_notes`. Lý do không hợp lệ trả `400 invalid_cancellation_reason`.
 
 Các API nghiệp vụ yêu cầu Bearer token physician và không nhận định danh qua query. JSON POST giới hạn 4 KiB; riêng API khám giới hạn 16 KiB, API kê đơn 32 KiB. Core quản lý lưu dữ liệu, workflow, đồng thuận và audit; Hospital không thêm database hoặc engine riêng.
 
@@ -111,7 +115,9 @@ Sau khi xem phiếu, đối chiếu mã người bệnh/phiếu với người �
 
 Thông tin tối thiểu lưu trong collection app-private `hospital_admissions_v1` của Core; không sao chép chẩn đoán hoặc xử trí vào hàng đợi. Workflow `junctura_hospital_intake_v1` chỉ nhận một khóa lượt tiếp nhận không chứa định danh/họ tên. Quy trình: bắt đầu → chờ gọi vào khám → kết thúc khi gọi. **Đã gọi vào khám không có nghĩa đã khám xong.** Mức khẩn lấy từ phiếu, không thay thế phân loại lâm sàng.
 
-Trạng thái đọc từ Core mỗi lần làm mới. Lượt đã hủy có mục riêng. Lượt chưa đọc được trạng thái xuất hiện ở mục cần kiểm tra. Lỗi gọi vào khám hiển thị ngay tại lượt liên quan. Gửi lại cùng người bệnh và phiếu trả về lượt đã có. Khi mất phản hồi ghi dữ liệu, Hospital đối chiếu lại trước khi thử tiếp. Thao tác gọi cũng có thể gửi lại an toàn.
+Bác sĩ bấm **Đã khám xong** sau khi khám. Để hủy một lượt còn chờ hoặc đã gọi, bấm **Hủy lượt**, nhập lý do, rồi xác nhận. Hospital kiểm tra ghi nhận khám trước khi hủy. Sau khi lưu, lượt chuyển ngay sang mục **Đã khám xong** hoặc **Đã hủy lượt**. Lượt chưa đọc được trạng thái xuất hiện ở mục **Cần kiểm tra trạng thái**.
+
+Hospital lưu trạng thái cuối, bác sĩ thực hiện, thời điểm và lý do hủy trong bản ghi tiếp nhận trên Core. Hospital dùng `If-Match` với ETag của bản ghi và kiểm tra lại khi mất phản hồi. Trạng thái của các lượt còn hoạt động vẫn lấy từ workflow. Với lượt hủy khi đang chờ, mục **Hàng đợi** của Hospital dùng trạng thái đã lưu ngay cả khi tác vụ BPMN vẫn còn trong hộp việc Core.
 
 Phạm vi demo: một tiến trình ghi Hospital, tối đa 100 bản ghi. Chạm giới hạn thì chặn tiếp nhận mới. Core chưa cung cấp transaction chung giữa workflow và data; lỗi giữa hai bước có thể để lại workflow chưa gắn bản ghi, được tái sử dụng bằng cùng khóa khi gửi lại. Chưa cam kết chạy nhiều replica hoặc xử lý đồng thời từ nhiều writer.
 
@@ -141,7 +147,7 @@ Dừng tiến trình Hospital cũ nếu cổng 5182 đang dùng. Mở **http://l
 
 ## Khám và ghi nhận tại bệnh viện (Issue #8)
 
-Từ **Hàng đợi → Đã gọi vào khám → Mở khám**, hoặc tab **Khám** chọn người bệnh. Backend đọc lại lượt từ Core và chỉ cho mở/lưu khi workflow ở trạng thái đã gọi. Trình duyệt chỉ gửi mã lượt; mã người bệnh dùng để gọi Clinic do server lấy từ bản ghi Hospital, không nhận từ client.
+Từ **Hàng đợi → Đã gọi vào khám → Mở khám**, hoặc tab **Khám** chọn người bệnh. Với lượt đã khám xong, chọn **Hàng đợi → Đã khám xong → Mở hồ sơ** để đọc ghi nhận và tiếp tục kê đơn hoặc lập chi phí từ ghi nhận đã lưu. Backend chỉ nhận ghi nhận khám mới ở trạng thái `called`. Trình duyệt gửi mã lượt, rồi server lấy mã người bệnh từ bản ghi Hospital để gọi Clinic.
 
 Bấm **Tải tóm tắt trước khám** để gọi `pre-visit-summary` đúng phiên bản/digest Health qua Core, input `{}`, context `{ purpose: "treatment", dataSubject }`. Không tự tải khi mở lượt. Hiển thị tên nguồn, ngày cập nhật, bệnh mạn tính, thuốc đang dùng, tối đa ba lần khám và bốn trạng thái dị ứng; dị ứng nặng được nêu riêng. Ngày khám từ trạm chỉ có ngày thì không tự thêm giờ. Định danh từ trạm khác thông tin Hospital đã đối chiếu sẽ có cảnh báo, không tự thay thế định danh Hospital.
 
@@ -151,7 +157,7 @@ Bấm **Tải tóm tắt trước khám** để gọi `pre-visit-summary` đúng
 
 Lưu dùng request UUID cố định cho một lần thao tác. Mất phản hồi thì giữ nội dung, khóa ô nhập và cho **Kiểm tra kết quả lưu** hoặc thử lại cùng nội dung/mã. Không tự đổi mã để ghi lại. Bản nhập chưa lưu chỉ nằm trong bộ nhớ màn hình và mất khi chuyển màn/tải lại; không có tự lưu nháp. Sau tải lại, kiểm tra lịch sử trước khi nhập lại nếu kết quả lần lưu trước chưa rõ.
 
-Giới hạn demo: một writer Hospital, tối đa 100 ghi nhận cho toàn ứng dụng; chỉ đọc collection trong giới hạn và chặn ghi mới khi đầy. Không cam kết exactly-once giữa nhiều replica hoặc request bị treo ở Core; bản cùng request được đối chiếu/gộp khi đọc. Không có ghi đè bản cũ. Ghi nhận khám chưa đổi hàng đợi thành “đã khám xong”, chưa kết thúc đợt điều trị hoặc kê đơn.
+Giới hạn demo: một tiến trình ghi Hospital, tối đa 100 ghi nhận cho toàn ứng dụng. Đọc hồ sơ trong giới hạn và chặn ghi mới khi đầy. Hospital đối chiếu và gộp các bản cùng mã yêu cầu khi đọc. Không cam kết ghi đúng một lần giữa nhiều replica hoặc khi yêu cầu bị treo ở Core. Bác sĩ dùng nút **Đã khám xong** để kết thúc lượt sau khi lưu ghi nhận.
 
 ### Thử phần Khám với An
 
@@ -307,4 +313,4 @@ npm run demo:insurance:clear
 
 Helper chỉ dùng tài khoản giả An và cấp/kiểm tra đồng thuận claim-verify cho Insurance trong 24 giờ. Test live dùng client Insurance qua Core và provider TLS Hospital, kiểm tra đúng tiền, sai tiền và mã không tồn tại, cùng đúng hai trường output. Nó không tạo hồ sơ bảo hiểm, quyết định hay giao dịch tiền. UI Insurance chưa được triển khai trong module này.
 
-API bác sĩ mới: GET `/api/costs`, POST `/api/costs/open` `{admissionId}`, POST `/api/costs/create` `{admissionId,noteId,requestId,items,confirmed:true}`. POST chỉ nhận JSON tối đa 16 KiB; không nhận mã người bệnh qua query. Backend bắt buộc ghi nhận khám thuộc đúng lượt đã gọi và lấy người bệnh từ hồ sơ trên Core.
+API bác sĩ mới: GET `/api/costs`, POST `/api/costs/open` `{admissionId}`, POST `/api/costs/create` `{admissionId,noteId,requestId,items,confirmed:true}`. POST chỉ nhận JSON tối đa 16 KiB; không nhận mã người bệnh qua query. Backend bắt buộc ghi nhận khám thuộc đúng lượt `called` hoặc `done` và lấy người bệnh từ hồ sơ trên Core.

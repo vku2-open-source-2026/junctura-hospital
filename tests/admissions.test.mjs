@@ -2,8 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
 import test from "node:test";
-import { createAdmissions, admissionKey, validateAdmission, COLLECTION, WORKFLOW_KEY } from "../server/admissions.mjs";
+import { createAdmissions, admissionKey, validateAdmission, COLLECTION, EXAM_NOTES, WORKFLOW_KEY } from "../server/admissions.mjs";
+import { createExaminations } from "../server/examinations.mjs";
+import { createPrescriptions } from "../server/prescriptions.mjs";
+import { createCosts } from "../server/costs.mjs";
+import { createApp } from "../server/app.mjs";
+import { buildStaff } from "../server/staff.mjs";
 import { ReferralError } from "../server/referrals.mjs";
 const appId = "11111111-1111-4111-8111-111111111111";
 const subject = "22222222-2222-4222-8222-222222222222";
@@ -11,12 +18,37 @@ const body = { patientSubject: subject, referralId: "CT-TEST", patientName: "Ng�
 const actor = { subject: "doctor", displayName: "Bác sĩ thử nghiệm" };
 function fixture() {
   const rows = new Map(), flows = new Map(), keys = new Map(), calls = [];
-  const behavior = { create: "ok", complete: "sync", definitions: true, workflowRead: true, lookup: true, target: "Bệnh viện thử nghiệm" };
-  const json = value => ({ json: async () => structuredClone(value) });
+  const collections = new Map([[COLLECTION, rows]]);
+  function records(collection) {
+    if (!collections.has(collection)) collections.set(collection, new Map());
+    return collections.get(collection);
+  }
+  const behavior = { create: "ok", complete: "sync", definitions: true, workflowRead: true, lookup: true, target: "Bệnh viện thử nghiệm", patch: "ok", etag: true };
+  const json = (value, etag) => ({ json: async () => structuredClone(value), headers: new Headers(etag ? { etag } : {}) });
+  const etag = row => `"${row.version}"`;
   const sdk = {
     request: async (path, options = {}) => {
       calls.push(["request", path, options]);
-      if (path.startsWith(`/v2/data/${COLLECTION}?`)) return json({ items: [...rows.values()] });
+      if (path.startsWith("/v2/data/")) {
+        const url = new URL(path, "https://core.example.test");
+        const [, , , collection, id] = url.pathname.split("/");
+        const store = records(collection);
+        if (!id) {
+          const filter = url.searchParams.get("where[admissionId]");
+          const items = [...store.values()].filter(row => !filter || filter === `eq:${JSON.stringify(row.data.admissionId)}`);
+          return json({ items: items.slice(0, Number(url.searchParams.get("limit"))) });
+        }
+        if (!store.has(id)) throw { status: 404 };
+        if (options.method !== "PATCH") return json(store.get(id), behavior.etag ? etag(store.get(id)) : null);
+        await behavior.beforePatch?.();
+        const row = store.get(id);
+        if (options.ifMatch !== etag(row)) throw { status: 412, code: "precondition_failed" };
+        if (behavior.patch === "lost-before") { behavior.patch = "ok"; throw Error("response lost"); }
+        const updated = { ...row, data: structuredClone(options.json.data), version: row.version + 1 };
+        store.set(id, updated);
+        if (behavior.patch === "lost-after") { behavior.patch = "ok"; throw Error("response lost"); }
+        return json(updated, etag(updated));
+      }
       if (path.startsWith("/v1/workflows/tasks?")) return json({ items: [...flows.values()]
         .filter(flow => flow.status === "running")
         .map(flow => ({ taskId: `task-${flow.id}`, executionId: flow.id, stepKey: "waiting" })) });
@@ -33,12 +65,12 @@ function fixture() {
       }
       return json(flow);
     },
-    getRecord: async (collection, id) => { calls.push(["get", collection, id]); if (!rows.has(id)) throw {status:404}; return structuredClone(rows.get(id)); },
     createRecord: async (collection, data, idempotencyKey) => {
       calls.push(["create", collection, idempotencyKey]);
       if (behavior.create === "core-error") { behavior.create = "ok"; throw Object.assign(new Error("schema_violation"), { status: 422, code: "schema_violation" }); }
       if (behavior.create === "lost-before") { behavior.create = "ok"; throw Error("unknown create outcome"); }
-      const row = { id: randomUUID(), data: structuredClone(data), created_at: "2026-11-17T08:00:00.000Z" }; rows.set(row.id, row);
+      const row = { id: randomUUID(), data: structuredClone(data), created_at: "2026-11-17T08:00:00.000Z", version: 1 };
+      records(collection).set(row.id, row);
       if (behavior.create === "lost-after") { behavior.create = "ok"; throw Error("response lost"); }
       return structuredClone(row);
     },
@@ -54,7 +86,7 @@ function fixture() {
     return { referral: { urgency: "urgent", fromFacility: "Trạm giả lập", toFacility: behavior.target, diagnosis: "never stored" } };
   };
   const build = () => createAdmissions({ junctura:sdk, appId, facility:"Bệnh viện thử nghiệm", lookupReferral });
-  return { admissions:build(), build, rows, flows, calls, behavior };
+  return { admissions:build(), build, rows, flows, calls, behavior, sdk, records };
 }
 test("validates physical identity acknowledgement and never accepts caller-supplied workflow/priority", () => {
   for (const changed of [{identityConfirmed:false},{patientName:""},{birthYear:1899},{birthYear:9999},{sex:"other"},{workflowId:"injected"},{urgency:"emergency"}]) assert.throws(() => validateAdmission({...body,...changed}), {code:"invalid_admission"});
@@ -120,4 +152,158 @@ test("engine outage never becomes waiting; cancelled workflows cannot be called"
 test("refuses mismatched workflow linkage instead of completing an unrelated process", async () => {
   const f=fixture();const {admission}=await f.admissions.admit(body,actor);[...f.flows.values()][0].input={admissionKey:randomUUID()};
   await assert.rejects(f.admissions.call(admission.id),{code:"invalid_admission_workflow"});assert.equal(f.calls.some(call=>call[0]==="complete"),false);
+});
+
+const cancellation = { reason: "Người bệnh xin về" };
+const noteInput = admissionId => ({ admissionId, requestId: randomUUID(), reason: "Lý do khám", findings: "Kết quả khám",
+  diagnosis: { code: "", name: "Nhận định giả lập" }, plan: "Theo dõi" });
+
+test("only a called admission can be completed, and completion is durable and idempotent", async () => {
+  const f = fixture();
+  const { admission: { id } } = await f.admissions.admit(body, actor);
+  await assert.rejects(f.admissions.complete(id, actor), { status: 409, code: "admission_status_conflict" });
+  await f.admissions.call(id);
+  f.behavior.etag = false;
+  await assert.rejects(f.admissions.complete(id, actor), { status: 503 });
+  f.behavior.etag = true;
+  f.behavior.patch = "lost-before";
+  await assert.rejects(f.admissions.complete(id, actor), { status: 503, code: "admission_status_pending" });
+  const result = await f.admissions.complete(id, actor);
+  assert.equal(result.admission.status, "done");
+  assert.deepEqual(f.rows.get(id).data.outcome.changedBy, actor);
+  f.behavior.workflowRead = false;
+  const restarted = f.build();
+  assert.deepEqual(await restarted.complete(id, actor), result);
+  assert.deepEqual(await restarted.call(id), result);
+  assert.deepEqual((await restarted.list()).items, [result.admission]);
+  await assert.rejects(restarted.cancel(id, cancellation, actor), { status: 409, code: "admission_status_conflict" });
+  assert.equal(f.rows.get(id).version, 2);
+});
+
+test("waiting and called admissions can be cancelled with a validated durable reason", async () => {
+  const f = fixture();
+  for (const [status, reason] of [["waiting", "AB\nCD"], ["called", "đ".repeat(200)]]) {
+    const { admission: { id } } = await f.admissions.admit({ ...body, referralId: `CT-${status}` }, actor);
+    if (status === "called") await f.admissions.call(id);
+    for (const invalid of [null, {}, [reason], { reason: "    " }, { reason: " ABCD " }, { reason: "a".repeat(201) },
+      { reason: "bad\u0000reason" }, { reason: "abc\ud800def" }, { reason, ignored: true }]) {
+      await assert.rejects(f.admissions.cancel(id, invalid, actor), { status: 400, code: "invalid_cancellation_reason" });
+    }
+    assert.equal((await f.admissions.get(id)).status, status);
+    f.behavior.patch = "lost-after";
+    const result = await f.admissions.cancel(id, { reason: ` ${reason} ` }, actor);
+    assert.equal(result.admission.status, "cancelled");
+    assert.equal(result.admission.cancellationReason, reason);
+    const restarted = f.build();
+    assert.deepEqual(await restarted.cancel(id, { reason }, actor), result);
+    await assert.rejects(restarted.cancel(id, cancellation, actor), { status: 409, code: "admission_status_conflict" });
+    await assert.rejects(restarted.complete(id, actor), { status: 409, code: "admission_status_conflict" });
+    await assert.rejects(restarted.call(id), { status: 409, code: "admission_cancelled" });
+    assert.equal(f.rows.get(id).version, 2);
+  }
+});
+
+test("competing terminal writes from separate instances cannot overwrite each other", async () => {
+  const f = fixture();
+  const { admission: { id } } = await f.admissions.admit(body, actor);
+  await f.admissions.call(id);
+  const patchesReady = Promise.withResolvers();
+  let patches = 0;
+  f.behavior.beforePatch = () => {
+    if (++patches === 2) patchesReady.resolve();
+    return patchesReady.promise;
+  };
+  const results = await Promise.allSettled([f.admissions.complete(id, actor), f.build().cancel(id, cancellation, actor)]);
+  const stored = await f.admissions.get(id);
+  assert.equal(patches, 2);
+  assert.deepEqual(results.find(value => value.status === "fulfilled")?.value, { admission: stored });
+  assert.equal(results.find(value => value.status === "rejected")?.reason.code, "admission_status_conflict");
+  assert.equal(f.rows.get(id).version, 2);
+});
+
+test("cancellation checks all matching notes and shares the note writer's lock", async () => {
+  const f = fixture();
+  const examinations = createExaminations({ junctura: f.sdk, admissions: f.admissions });
+  const { admission: { id } } = await f.admissions.admit(body, actor);
+  await f.admissions.call(id);
+  const [saved, cancelled] = await Promise.allSettled([examinations.save(noteInput(id), actor), f.admissions.cancel(id, cancellation, actor)]);
+  assert.equal(saved.value.created, true);
+  assert.equal(cancelled.reason.code, "admission_has_exam_notes");
+  const stored = f.records(EXAM_NOTES);
+  const note = stored.get(saved.value.note.id);
+  stored.delete(note.id);
+  for (let i = 0; i < 100; i++) stored.set(randomUUID(), { ...note, data: { ...note.data, admissionId: randomUUID() } });
+  stored.set(note.id, note);
+  await assert.rejects(f.admissions.cancel(id, cancellation, actor), { code: "admission_has_exam_notes" });
+  assert.equal((await f.admissions.get(id)).status, "called");
+  const other = (await f.admissions.admit({ ...body, referralId: "CT-OTHER" }, actor)).admission.id;
+  await f.admissions.call(other);
+  const [first, second] = await Promise.allSettled([f.admissions.cancel(other, cancellation, actor), examinations.save(noteInput(other), actor)]);
+  assert.equal(first.value.admission.status, "cancelled");
+  assert.equal(second.reason.code, "patient_not_called");
+});
+
+test("completed examinations remain readable and support prescriptions and costs, while cancelled visits reject writes", async () => {
+  const f = fixture();
+  const examinations = createExaminations({ junctura: f.sdk, admissions: f.admissions,
+    lookupSummary: async patientSubject => ({ patientSubject, summary: {} }) });
+  const drug = { name: "Clopidogrel", strength: "75 mg" };
+  const now = () => new Date("2026-11-17T08:00:00Z");
+  const prescriptions = createPrescriptions({ junctura: f.sdk, examinations, catalog: [drug], now, lookupAllergies: async () => ({
+    executionId: randomUUID(), receivedAt: now().toISOString(), summary: { allergyState: "none-known", allergies: [], updatedAt: now().toISOString() },
+  }) });
+  const costs = createCosts({ junctura: f.sdk, examinations });
+  const { admission: { id: admissionId } } = await f.admissions.admit(body, actor);
+  await f.admissions.call(admissionId);
+  const { note } = await examinations.save(noteInput(admissionId), actor);
+  const rxInput = { admissionId, noteId: note.id, requestId: randomUUID(), items: [{ ...drug, quantity: 1, instructions: "Giả lập" }],
+    validDays: 7, reviewConfirmed: true, overrideReason: "" };
+  const costInput = { admissionId, noteId: note.id, requestId: randomUUID(), items: [{ description: "Khoản thử", quantity: 1, unitPriceVnd: 1000 }], confirmed: true };
+  assert.equal((await prescriptions.issue(rxInput, actor)).created, true);
+  assert.equal((await costs.create(costInput, actor)).created, true);
+  await f.admissions.complete(admissionId, actor);
+  assert.deepEqual((await examinations.open({ admissionId })).notes, [note]);
+  assert.equal((await examinations.summary({ admissionId })).patientSubject, subject);
+  await assert.rejects(examinations.save(noteInput(admissionId), actor), { code: "patient_not_called" });
+  assert.equal((await prescriptions.open({ admissionId })).admission.status, "done");
+  assert.equal((await costs.open({ admissionId })).admission.status, "done");
+  assert.equal((await prescriptions.issue({ ...rxInput, requestId: randomUUID() }, actor)).created, true);
+  assert.equal((await costs.create({ ...costInput, requestId: randomUUID() }, actor)).created, true);
+  const cancelled = (await f.admissions.admit({ ...body, referralId: "CT-CANCEL" }, actor)).admission.id;
+  await f.admissions.cancel(cancelled, cancellation, actor);
+  await assert.rejects(examinations.save(noteInput(cancelled), actor), { code: "patient_not_called" });
+  await assert.rejects(prescriptions.issue({ ...rxInput, admissionId: cancelled }, actor), { code: "patient_not_called" });
+  await assert.rejects(costs.create({ ...costInput, admissionId: cancelled }, actor), { code: "patient_not_called" });
+});
+
+test("terminal endpoints accept JSON for physicians only and return the updated admission", async () => {
+  const f = fixture();
+  const { admission: { id } } = await f.admissions.admit(body, actor);
+  const other = (await f.admissions.admit({ ...body, referralId: "CT-OTHER" }, actor)).admission.id;
+  await f.admissions.call(id);
+  const staff = buildStaff({ users: [
+    { ...actor, username: actor.subject, app: "junctura-hospital", role: "physician" },
+    { subject: "reception", username: "reception", app: "junctura-hospital", role: "receptionist" },
+  ] });
+  const handler = createApp({ config: { issuer: "https://id.example.test" }, staff, admissions: f.admissions,
+    verifier: async token => ({ sub: token, preferred_username: token, exp: Date.now() / 1000 + 60 }) });
+  async function send(admissionId, action, payload, token = actor.subject) {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), { method: "POST",
+      url: `/api/admissions/${admissionId}/${action}`, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } });
+    const response = {};
+    const res = Object.assign(new EventEmitter(), { writeHead: code => { response.status = code; }, end: value => { response.body = JSON.parse(value); } });
+    await handler(req, res);
+    return response;
+  }
+  assert.equal((await send(id, "complete", {}, "reception")).status, 403);
+  assert.equal((await send(other, "cancel", cancellation, "reception")).status, 403);
+  assert.deepEqual(await send(id, "complete", { reason: "thừa" }), { status: 400, body: { error: "empty_object_required" } });
+  assert.deepEqual(await send(other, "cancel", {}), { status: 400, body: { error: "invalid_cancellation_reason" } });
+  const completed = await send(id, "complete", {});
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.admission.status, "done");
+  const cancelled = await send(other, "cancel", cancellation);
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.body.admission.status, "cancelled");
+  assert.equal(cancelled.body.admission.cancellationReason, cancellation.reason);
 });
