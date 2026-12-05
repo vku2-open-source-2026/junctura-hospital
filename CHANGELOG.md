@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Offer account switching on the Hospital authorization and sign-in error screens.
 - Show saved examination notes in read-only mode for finished visits while keeping prescription and cost actions available after completion.
 - Let physicians complete visits or cancel unexamined visits with a reason, and keep prescriptions and costs available after completion.
 - Check the provider's data unit, align allergy matching with Pharmacy, clarify allergy consent, and add a copyable prescription code for Pharmacy.
