@@ -36,12 +36,14 @@ test("rejects missing identity settings, insecure remote issuer and invalid port
   assert.throws(() => loadConfig({ env }), /HTTPS/);
   assert.throws(() => loadConfig({ env: { ...env, JUNCTURA_ISSUER: "https://id.example.test", PORT: "NaN" } }), /PORT/);
 });
-test("loads only physicians from the real shared synthetic account directory", () => {
-  const config = loadConfig({ env: {
-    JUNCTURA_HEALTH_DIR: process.env.JUNCTURA_HEALTH_DIR ?? "../junctura-health",
-    JUNCTURA_ISSUER: "https://id.example.test", JUNCTURA_WEB_CLIENT_ID: "health-hospital-web",
-  } });
-  const staff = loadStaff(config);
+test("loads only physicians from the shared synthetic account directory", t => {
+  const dir = mkdtempSync(join(tmpdir(), "hospital-staff-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const healthDir = process.env.JUNCTURA_HEALTH_DIR ?? "../junctura-health";
+  const staff = loadStaff({
+    accountsFile: join(healthDir, "seed/data/accounts.json"),
+    subjectsFile: join(dir, "subjects.json"),
+  });
   assert.ok(staff.size > 0);
   assert.ok([...staff.values()].every(user => user.role === "physician"));
   assert.ok([...staff.values()].some(user => user.username === "bacsi.benhvien"));

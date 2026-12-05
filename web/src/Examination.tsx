@@ -233,6 +233,8 @@ function ExamPatient({
     }
   }
   const admission = value?.admission;
+  const canRecordNotes = admission?.status === "called";
+  const canUseSavedNote = canRecordNotes || admission?.status === "done";
   return (
     <div className="space-y-6">
       <Button variant="secondary" onClick={onBack}>
@@ -303,31 +305,36 @@ function ExamPatient({
               <SummaryDetails value={summary} admission={value.admission} />
             )}
           </Section>
-          <NoteForm
-            settings={settings}
-            value={value}
-            onSaved={(note) =>
-              setValue((current) =>
-                current
-                  ? {
-                      ...current,
-                      notes: [
-                        note,
-                        ...current.notes.filter((item) => item.id !== note.id),
-                      ],
-                    }
-                  : current,
-              )
-            }
-          />
+          {canRecordNotes && (
+            <NoteForm
+              settings={settings}
+              value={value}
+              onSaved={(note) =>
+                setValue((current) =>
+                  current
+                    ? {
+                        ...current,
+                        notes: [
+                          note,
+                          ...current.notes.filter((item) => item.id !== note.id),
+                        ],
+                      }
+                    : current,
+                )
+              }
+            />
+          )}
           <Section
             title="Ghi nhận tại bệnh viện"
-            description="Tách biệt với dữ liệu từ trạm. Mỗi lần lưu là một ghi nhận mới, giữ nguyên các bản trước."
+            description={
+              canRecordNotes
+                ? "Mỗi lần lưu là một ghi nhận mới, giữ nguyên các bản trước."
+                : "Ghi nhận đã lưu ở chế độ chỉ đọc."
+            }
           >
             {value.notes.length === 0 ? (
               <EmptyState title="Chưa có ghi nhận khám">
-                Nhập kết quả khám bên trên rồi lưu; đây không phải dữ liệu tự
-                lấy từ trạm.
+                {canRecordNotes && "Nhập kết quả khám bên trên rồi lưu."}
               </EmptyState>
             ) : (
               <ol
@@ -369,7 +376,7 @@ function ExamPatient({
                         </div>
                       ))}
                     </dl>
-                    {(onPrescribe || onCosts) && (
+                    {canUseSavedNote && (onPrescribe || onCosts) && (
                       <div className="flex flex-wrap gap-2 pt-1">
                         {onPrescribe && (
                           <Button
