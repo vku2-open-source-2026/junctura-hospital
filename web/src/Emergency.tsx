@@ -4,8 +4,8 @@ import {
   AlertBanner,
   Badge,
   Button,
+  Dialog,
   EmergencyBar,
-  EmergencyDialog,
   EmptyState,
   ErrorState,
   PatientBanner,
@@ -15,6 +15,7 @@ import {
   Skeleton,
   SourceBadge,
   StaleNotice,
+  TextAreaField,
   TextField,
   formatDateTime,
 } from "@junctura/health-ui";
@@ -36,6 +37,65 @@ const labels = {
   "pre-visit-summary": "Tóm tắt trước khám",
   "allergy-list": "Danh sách dị ứng",
 };
+const viewLimitMs = 5 * 60 * 1000;
+
+function EmergencyReasonDialog({ open, patientLabel, onConfirm, onCancel }: {
+  open: boolean;
+  patientLabel: string;
+  onConfirm: (reason: string) => void;
+  onCancel: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string>();
+  const field = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) field.current?.querySelector("textarea")?.focus();
+  }, [open, confirming]);
+
+  function reset() {
+    setConfirming(false);
+    setReason("");
+    setError(undefined);
+  }
+  function cancel() {
+    reset();
+    onCancel();
+  }
+  function next() {
+    const justification = reason.replace(/\r?\n+/g, " ").trim();
+    const length = [...justification].length;
+    const message = length < 10 ? "Nhập lý do ít nhất 10 ký tự."
+      : length > 500 ? "Lý do chỉ được dài tối đa 500 ký tự. Hãy rút ngắn lý do."
+      : /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(justification)
+        ? "Lý do có ký tự không hợp lệ. Hãy nhập lại bằng văn bản thông thường."
+        : undefined;
+    if (message) {
+      setError(message);
+      field.current?.querySelector("textarea")?.focus();
+      return;
+    }
+    if (confirming) {
+      reset();
+      onConfirm(justification);
+    } else {
+      setConfirming(true);
+    }
+  }
+  return <Dialog open={open} onClose={cancel} title={confirming ? "Xác nhận truy cập khẩn cấp" : "Truy cập khẩn cấp"}
+    footer={<>
+      <Button variant="secondary" onClick={confirming ? () => setConfirming(false) : cancel}>{confirming ? "Quay lại" : "Huỷ"}</Button>
+      <Button variant={confirming ? "danger" : "primary"} onClick={next}>{confirming ? "Xác nhận truy cập khẩn cấp" : "Tiếp tục"}</Button>
+    </>}>
+    <div className="space-y-3" ref={field}>
+      <p>{confirming ? <>Bạn sắp truy cập hồ sơ của <strong>{patientLabel}</strong>. Lý do sẽ được ghi lại và người bệnh có thể xem.</>
+        : "Chỉ dùng khi người bệnh đang nguy kịch và không thể xin đồng ý kịp thời."}</p>
+      <TextAreaField label="Lý do truy cập khẩn cấp" hint="Nhập từ 10 đến 500 ký tự." required value={reason} error={error}
+        onChange={event => { setReason(event.target.value); setError(undefined); }} />
+    </div>
+  </Dialog>;
+}
+
 export function EmergencyFailure({ error }: { error: unknown }) {
   const code = error instanceof ApiError ? error.code : "emergency_unavailable";
   if (
@@ -64,7 +124,7 @@ export function EmergencyFailure({ error }: { error: unknown }) {
     code === "emergency_review_backlog"
       ? "Core đã chạm giới hạn 5 lần cấp cứu chưa hậu kiểm của Hospital. Quản trị viên cần rà soát trước khi tạo yêu cầu mới."
       : code === "invalid_emergency_access"
-        ? "Đối chiếu mã người bệnh, chọn đúng dữ liệu và nhập lý do 10–500 ký tự, không có ký tự điều khiển."
+        ? "Đối chiếu mã người bệnh, chọn dữ liệu cần xem và kiểm tra lý do đã nhập (10–500 ký tự)."
         : code === "emergency_request_closed"
           ? "Yêu cầu đã kết thúc hoặc quá 5 phút. Kết thúc màn xem rồi xác nhận một yêu cầu mới nếu vẫn cần."
           : code === "emergency_request_conflict"
@@ -91,7 +151,9 @@ export function Emergency({
     [identity, setIdentity] = useState(false),
     [dialog, setDialog] = useState(false),
     [active, setActive] = useState<EmergencyInput | null>(null),
-    [value, setValue] = useState<EmergencyResult | null>(null),
+    [value, setValue] = useState<(EmergencyResult & { hideAt: number }) | null>(null),
+    [remainingSeconds, setRemainingSeconds] = useState(0),
+    [subjectError, setSubjectError] = useState(false),
     [error, setError] = useState<unknown>(null),
     [busy, setBusy] = useState(false),
     [refresh, setRefresh] = useState(0),
@@ -124,7 +186,8 @@ export function Emergency({
   }, [settings.issuer, settings.clientId, demoEnabled]);
   useEffect(() => {
     if (!value) return;
-    const delay = Date.parse(value.expiresAt) - Date.now();
+    const remaining = () => Math.max(0, value.hideAt - Date.now());
+    const countdown = setInterval(() => setRemainingSeconds(Math.ceil(remaining() / 1000)), 1000);
     const timer = setTimeout(
       () => {
         generation.current++;
@@ -138,19 +201,19 @@ export function Emergency({
         );
         setRefresh((v) => v + 1);
       },
-      Math.max(0, Math.min(delay, 300000)),
+      remaining(),
     );
-    return () => clearTimeout(timer);
-  }, [value?.operationId, value?.expiresAt]);
+    return () => { clearTimeout(timer); clearInterval(countdown); };
+  }, [value]);
   function prepare(event: FormEvent) {
     event.preventDefault();
+    if (!identity) return;
     if (
-      !identity ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
         subject.trim().toLowerCase(),
       )
     ) {
-      setError(new ApiError(400, "invalid_emergency_access"));
+      setSubjectError(true);
       return;
     }
     setError(null);
@@ -169,16 +232,20 @@ export function Emergency({
     try {
       const result = await requestEmergency(settings, input, c.signal);
       if (!c.signal.aborted && generation.current === current) {
+        const expiresAt = Date.parse(result.expiresAt);
+        const now = Date.now();
         if (
           result.operationId !== input.operationId ||
           result.patientSubject !== input.patientSubject ||
           result.capability !== input.capability ||
           result.justification !== input.justification ||
-          !Number.isFinite(Date.parse(result.expiresAt)) ||
-          Date.parse(result.expiresAt) <= Date.now()
+          !Number.isFinite(expiresAt) ||
+          expiresAt <= now
         )
           throw Error("context mismatch");
-        setValue(result);
+        const hideAt = Math.min(expiresAt, now + viewLimitMs);
+        setRemainingSeconds(Math.ceil((hideAt - now) / 1000));
+        setValue({ ...result, hideAt });
       }
     } catch (e) {
       if (!c.signal.aborted && generation.current === current) setError(e);
@@ -189,17 +256,8 @@ export function Emergency({
       }
     }
   }
-  function confirm(reason: string) {
+  function confirm(justification: string) {
     setDialog(false);
-    const justification = reason.replace(/\r?\n+/g, " ").trim();
-    if (
-      [...justification].length < 10 ||
-      [...justification].length > 500 ||
-      /[\u0000-\u001f\u007f]/u.test(justification)
-    ) {
-      setError(new ApiError(400, "invalid_emergency_access"));
-      return;
-    }
     void perform({
       operationId: crypto.randomUUID(),
       patientSubject: subject.trim().toLowerCase(),
@@ -241,6 +299,9 @@ export function Emergency({
               onEnd={() => void end()}
             />
           </div>
+          {value && <p role="timer" className="px-4 py-2 text-sm font-medium tabular-nums text-ink">
+            Thời gian còn lại {Math.floor(remainingSeconds / 60)}:{String(remainingSeconds % 60).padStart(2, "0")}
+          </p>}
           <PatientBanner
             name={
               value?.capability === "pre-visit-summary"
@@ -292,6 +353,7 @@ export function Emergency({
                   variant="secondary"
                   onClick={() => {
                     setSubject(demo.patientSubject);
+                    setSubjectError(false);
                     setIdentity(false);
                     setError(null);
                   }}
@@ -314,10 +376,12 @@ export function Emergency({
                 label="Mã định danh Junctura của người bệnh"
                 value={subject}
                 required
-                maxLength={36}
                 autoComplete="off"
+                spellCheck={false}
+                error={subjectError ? "Kiểm tra và nhập lại mã định danh Junctura do người bệnh cung cấp." : undefined}
                 onChange={(e) => {
-                  setSubject(e.target.value);
+                  setSubject(e.target.value.trim());
+                  setSubjectError(false);
                   setIdentity(false);
                   setError(null);
                 }}
@@ -352,7 +416,7 @@ export function Emergency({
           </Section>
         </>
       )}
-      <EmergencyDialog
+      <EmergencyReasonDialog
         open={dialog}
         patientLabel={`${subject.trim()} · ${labels[capability]}`}
         onConfirm={confirm}
@@ -473,8 +537,8 @@ function EmergencyHistory({
     timed_out: "Hết thời gian thực hiện",
     auth_required: "Cần kiểm tra quyền",
     outcome_unknown: "Chưa rõ kết quả",
-    unavailable: "Chưa đọc được trạng thái",
-    unlinked: "Chưa xác nhận tác vụ",
+    unavailable: "Đã gửi yêu cầu, phiên này chưa xem được kết quả",
+    unlinked: "Chưa xác nhận đã gửi yêu cầu",
   };
   const reviews: Record<string, string> = {
     pending: "Chờ hậu kiểm",
@@ -534,11 +598,6 @@ function EmergencyHistory({
                   <p className="whitespace-pre-wrap break-words">
                     Lý do: {v.justification}
                   </p>
-                  {v.executionId && (
-                    <p className="break-all font-mono text-xs text-muted">
-                      Mã tác vụ: {v.executionId}
-                    </p>
-                  )}
                 </li>
               ))}
             </ul>

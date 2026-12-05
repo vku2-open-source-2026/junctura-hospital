@@ -26,7 +26,7 @@ function fixture() {
     calls = [],
     executions = new Map();
   let time = new Date("2026-11-18T09:00:00.000Z");
-  const state = { create: "ok", patch: "ok", backlog: false, review: 403 };
+  const state = { create: "ok", patch: "ok", backlog: false, review: 403, executionAllowed: true };
   const json = (v, headers) => ({ json: async () => structuredClone(v), headers: headers ? new Headers(headers) : undefined });
   const sdk = {
     request: async (path, options) => {
@@ -77,6 +77,7 @@ function fixture() {
     getRecord: async (_collection, id) =>
       structuredClone(rows.find((v) => v.id === id)),
     execution: async (id) => {
+      if (!state.executionAllowed) throw { status: 403, code: "insufficient_role" };
       const e = [...executions.values()].find((v) => v.id === id);
       if (!e) throw Error();
       return {
@@ -240,4 +241,15 @@ test("history projects Core state without returning medical output or inventing 
   f.state.review = 200;
   history = await f.service.history();
   assert.equal(history.items[0].reviewState, "pending");
+});
+test("history distinguishes a linked execution denied to this session from an unlinked request", async () => {
+  const f = fixture();
+  const linked = input(), unlinked = input();
+  await f.service.access(linked, actor);
+  f.state.backlog = true;
+  await assert.rejects(f.service.access(unlinked, actor), { code: "emergency_review_backlog" });
+  f.state.executionAllowed = false;
+  const { items } = await f.service.history();
+  assert.equal(items.find(item => item.operationId === linked.operationId).state, "unavailable");
+  assert.equal(items.find(item => item.operationId === unlinked.operationId).state, "unlinked");
 });
