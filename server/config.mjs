@@ -46,5 +46,5 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
     accountsFile: resolve(healthDir, "seed/data/accounts.json"),
     subjectsFile: resolve(healthDir, ".junctura/demo/subjects.json"),
     staticDir: resolve(cwd, get("HOSPITAL_STATIC_DIR") ?? "web/dist"),
-    facility: "Bệnh viện Đà Nẵng" });
+    facility: "Bệnh viện" });
 }
