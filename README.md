@@ -31,7 +31,12 @@ Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng gia
 
 Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
 
-<img src="docs/screenshots/landing.png" alt="Trang chủ Hospital" width="720"><br><sub><b>Trang chủ Hospital</b></sub>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/preview-1.png" alt="Trang chủ Hospital"><br><sub><b>Trang chủ Hospital</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/preview-2.png" alt="Một ca khám có đủ thông tin"><br><sub><b>Một ca khám có đủ thông tin</b></sub></td>
+  </tr>
+</table>
 
 ## Điểm nổi bật
 
