@@ -18,9 +18,9 @@ Chọn phiên bản của app trong [manifest Suite](https://github.com/vku2-ope
 
 ## Yêu cầu
 
-> Phiên bản đồng bộ của Hospital và DX-OS là `0.6.0` theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Mốc `0.3.0` bên dưới ghi lại yêu cầu khi nâng cấp lên hợp đồng Core 0.3.
+> Hospital và DX-OS dùng phiên bản `0.6.0` theo [manifest Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json). Xem [đối chiếu nâng cấp DX-OS 0.3](UPGRADE-0.3-CHECK.md) để biết các thay đổi khi chuyển sang hợp đồng Core 0.3.
 
-Node.js 24, Git; Docker/Compose để chạy Core hoặc Hospital. hospital 0.3.0 cần Junctura DX-OS 0.3.0 trở lên. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
+Cần Node.js 24 và Git. Dùng Docker/Compose để chạy Core hoặc Hospital. Đặt Hospital cạnh junctura-health và junctura-dxos. Luồng chuyển tuyến cần provider Clinic đang chạy; giao diện Clinic không bắt buộc.
 
 ## Chuẩn bị Core và Health
 
@@ -53,7 +53,7 @@ npm run dev
 
 Vite giữ cổng 5182 và proxy API sang backend 5192. Dừng bằng Ctrl+C.
 
-**Chạy bằng Docker.** Cần Docker, Junctura DX-OS 0.3.0 đang chạy ở máy bạn (`npm run local:up`) và junctura-health đã chạy `demo:setup`:
+**Chạy bằng Docker.** Cần Docker, Junctura DX-OS 0.6.0 theo [manifest Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/suite.json) đang chạy ở máy bạn (`npm run local:up`) và junctura-health đã chạy `demo:setup`:
 
 ```sh
 docker compose up --build
