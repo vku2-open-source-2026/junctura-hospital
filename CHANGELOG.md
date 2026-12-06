@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Bundle third-party browser license texts in `THIRD-PARTY-NOTICES.txt`.
+
 ## 0.6.0
 
 - Use the shared Junctura Suite version for the component release.

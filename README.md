@@ -87,7 +87,7 @@ Công nghệ chính gồm Node.js 24, React, TypeScript, Vite, Tailwind CSS và 
 
 ## Bắt đầu nhanh
 
-Cần Node.js 24, npm và Core đang chạy với tài khoản, đơn vị và dữ liệu giả lập đã chuẩn bị theo [hướng dẫn Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) và [demo Health](https://github.com/vku2-open-source-2026/junctura-health/blob/main/demo/README.md).
+Cần Node.js 24, npm và Junctura DX-OS (Core) 0.6.0 đang chạy với tài khoản, đơn vị và dữ liệu giả lập đã chuẩn bị theo [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) và [demo Health](https://github.com/vku2-open-source-2026/junctura-health/blob/main/demo/README.md).
 
 1. Trong thư mục Hospital, cài phụ thuộc backend và web từ lockfile.
 
@@ -113,6 +113,8 @@ Chạy bộ kiểm thử backend từ gốc repo.
 ```bash
 npm test
 ```
+
+Bộ kiểm thử đọc danh mục tài khoản giả lập `seed/data/accounts.json` từ checkout Health. Mặc định checkout nằm tại `../junctura-health`. Nếu đặt ở nơi khác, trỏ `JUNCTURA_HEALTH_DIR` tới thư mục gốc của checkout Health. [Hướng dẫn kiểm thử](docs/TESTING.md#kiểm-tra-trên-checkout)
 
 [Cấu hình checkout, chế độ phát triển và Compose](docs/CONFIGURATION.md) · [Chuẩn bị provider Clinic và dữ liệu liên thông](docs/WALKTHROUGHS.md#điều-kiện-chạy-liên-thông-local)
 
@@ -147,6 +149,7 @@ npm test
 
 Mở [issue trên repo Hospital](https://github.com/vku2-open-source-2026/junctura-hospital/issues) trước khi bắt đầu thay đổi.
 Chạy các kiểm tra và gửi pull request theo [hướng dẫn đóng góp](CONTRIBUTING.md).
+Xem [quy tắc ứng xử](CODE_OF_CONDUCT.md) và [chính sách bảo mật](SECURITY.md) để biết cách báo cáo riêng tư.
 
 ## Giấy phép
 

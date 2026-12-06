@@ -7,7 +7,7 @@ Dependencies are declared in package.json and lockfiles, installed from npm and 
 | Component | License | Use |
 | --- | --- | --- |
 | Junctura Clinic scaffolding | Apache-2.0 | Environment parsing, JWT verifier, browser PKCE, checks |
-| @junctura/server-client | Apache-2.0 | Core SDK, reserved for subsequent integration |
+| @junctura/server-client | Apache-2.0 | Core SDK used by the backend to create DX-OS Core clients |
 | @junctura/health-contracts | Apache-2.0 | Shared capability definitions |
 | @junctura/health-ui | Apache-2.0 | React components, design tokens and fonts |
 | React / React DOM | MIT | UI runtime |
