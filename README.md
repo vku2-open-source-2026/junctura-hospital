@@ -27,6 +27,17 @@ Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng gia
 | --- | --- | --- |
 | Tầng 3, Junctura Health | DX-OS (Core, Tầng 1) để lưu bản ghi, chạy quy trình và gọi năng lực Clinic. | Pharmacy và Insurance gọi provider Hospital qua DX-OS. |
 
+## Xem nhanh
+
+Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/preview-1.png" alt="Trang chủ Hospital"><br><sub><b>Trang chủ Hospital</b></sub></td>
+    <td width="50%"><img src="docs/screenshots/preview-2.png" alt="Một ca khám có đủ thông tin"><br><sub><b>Một ca khám có đủ thông tin</b></sub></td>
+  </tr>
+</table>
+
 ## Điểm nổi bật
 
 - Tra phiếu Clinic theo mã người bệnh và mã phiếu, rồi kiểm tra lại đồng thuận khi xác nhận tiếp nhận.
