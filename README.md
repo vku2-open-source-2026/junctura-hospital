@@ -1,10 +1,24 @@
 <!-- SPDX-FileCopyrightText: 2026 Junctura Contributors -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="Junctura" width="88" height="88">
+
 # Junctura Hospital
 
-**Junctura Hospital giúp bác sĩ bệnh viện xác minh phiếu chuyển tuyến từ Clinic, điều phối lượt khám và dùng ghi nhận đã lưu để kê đơn hoặc lập hồ sơ chi phí.**
+**Ứng dụng bệnh viện trong Junctura Health: xác minh phiếu chuyển tuyến từ Clinic, điều phối lượt khám, kê đơn có kiểm tra dị ứng và lập hồ sơ chi phí cho bảo hiểm.**
 
-[Bắt đầu nhanh](#bắt-đầu-nhanh) · [Tài liệu](#tài-liệu) · [Tổ chức Junctura](https://github.com/vku2-open-source-2026)
+[![Checks](https://github.com/vku2-open-source-2026/junctura-hospital/actions/workflows/ci.yml/badge.svg)](https://github.com/vku2-open-source-2026/junctura-hospital/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![REUSE compliant](https://img.shields.io/badge/REUSE-compliant-18877A.svg)](REUSE.toml)
+![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E.svg)
+
+[Tổng quan](#tổng-quan) · [Giao diện](#giao-diện) · [Kiến trúc](#kiến-trúc) · [Bắt đầu nhanh](#bắt-đầu-nhanh) · [Tài liệu](#tài-liệu) · [Đóng góp](#đóng-góp)
+
+</div>
+
+---
 
 ## Tổng quan
 
@@ -27,7 +41,7 @@ Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng gia
 | --- | --- | --- |
 | Tầng 3, Junctura Health | DX-OS (Core, Tầng 1) để lưu bản ghi, chạy quy trình và gọi năng lực Clinic. | Pharmacy và Insurance gọi provider Hospital qua DX-OS. |
 
-## Xem nhanh
+## Giao diện
 
 Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
 
