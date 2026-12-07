@@ -7,7 +7,7 @@
 
 # Junctura Hospital
 
-**Ứng dụng bệnh viện trong Junctura Health: xác minh phiếu chuyển tuyến từ Clinic, điều phối lượt khám, kê đơn có kiểm tra dị ứng và lập hồ sơ chi phí cho bảo hiểm.**
+Hospital là ứng dụng dành cho bệnh viện trong Junctura Health. Bác sĩ dùng Hospital để xác minh phiếu chuyển tuyến từ Clinic, điều phối lượt khám, kê đơn và lập hồ sơ chi phí cho bảo hiểm. Ứng dụng kiểm tra dị ứng trước khi phát hành đơn.
 
 [![Checks](https://github.com/vku2-open-source-2026/junctura-hospital/actions/workflows/ci.yml/badge.svg)](https://github.com/vku2-open-source-2026/junctura-hospital/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -22,9 +22,9 @@
 
 ## Tổng quan
 
-Khi người bệnh đến từ phòng khám, bác sĩ cần đối chiếu đúng phiếu và biết lượt nào đang chờ. Hospital tra phiếu qua DX-OS, đưa lượt đã xác nhận vào hàng đợi và lưu ghi nhận để bác sĩ dùng lại khi kê đơn hoặc lập hồ sơ chi phí.
+Khi người bệnh được chuyển từ phòng khám, bác sĩ cần đối chiếu phiếu chuyển tuyến và xem lượt nào đang chờ. Hospital tra phiếu qua DX-OS và đưa lượt đã xác nhận vào hàng đợi. Ứng dụng lưu ghi nhận của bác sĩ để dùng lại khi kê đơn hoặc lập hồ sơ chi phí.
 
-Bản demo 0.6.0 dùng dữ liệu giả lập. Phạm vi gồm tiếp nhận, khám, kê đơn, lập hồ sơ chi phí và truy cập dữ liệu khi cấp cứu. Phát thuốc, quản lý điều trị cấp cứu, giám định và chi trả bảo hiểm nằm ngoài phạm vi.
+Bản demo 0.6.0 dùng dữ liệu giả lập cho các bước tiếp nhận, khám, kê đơn, lập hồ sơ chi phí và truy cập dữ liệu khi cấp cứu. Phạm vi demo không bao gồm phát thuốc, quản lý điều trị cấp cứu, giám định và chi trả bảo hiểm.
 
 | Ai dùng | Làm được gì |
 | --- | --- |
@@ -35,7 +35,7 @@ Bản demo 0.6.0 dùng dữ liệu giả lập. Phạm vi gồm tiếp nhận, k
 
 ### Vị trí trong Junctura
 
-Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng giao diện và hợp đồng chung của Health, còn DX-OS (Core) ở Tầng 1 xử lý các lời gọi liên thông.
+Hospital thuộc Tầng 3 của Junctura Health và dùng giao diện, hợp đồng chung của Health. DX-OS (Core) ở Tầng 1 xử lý các lời gọi liên thông.
 
 | Tầng | Gọi tới | Được gọi bởi |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng gia
 
 ## Giao diện
 
-Ảnh chụp từ bản demo, dữ liệu là dữ liệu giả lập.
+Các ảnh dưới đây chụp từ bản demo dùng dữ liệu giả lập.
 
 <table>
   <tr>
@@ -54,12 +54,12 @@ Hospital là ứng dụng Tầng 3 của Junctura Health. Ứng dụng dùng gia
 
 ## Điểm nổi bật
 
-- Tra phiếu Clinic theo mã người bệnh và mã phiếu, rồi kiểm tra lại đồng thuận khi xác nhận tiếp nhận.
-- Điều phối hàng đợi bằng BPMN. Bác sĩ có thể hủy lượt đủ điều kiện kèm lý do.
-- Tải tóm tắt trước khám theo yêu cầu và dùng ghi nhận đã lưu để kê đơn hoặc lập hồ sơ chi phí, kể cả sau khi kết thúc lượt.
-- Kiểm tra dị ứng trước khi phát hành đơn. Pharmacy xác minh đơn qua năng lực `prescription-verify`.
-- Mở tóm tắt trước khám hoặc danh sách dị ứng khi cấp cứu, với lý do, xác nhận hai bước và hậu kiểm.
-- Tính tổng chi phí trên server. Insurance đối chiếu qua năng lực `claim-verify`.
+- Bác sĩ tra phiếu Clinic theo mã người bệnh và mã phiếu. Khi bác sĩ xác nhận tiếp nhận, Hospital kiểm tra lại đồng thuận.
+- Hàng đợi chạy theo quy trình BPMN. Bác sĩ có thể hủy lượt đủ điều kiện và ghi lý do hủy.
+- Bác sĩ có thể yêu cầu tải bản tóm tắt trước khám. Ghi nhận đã lưu vẫn dùng được để kê đơn hoặc lập hồ sơ chi phí sau khi lượt khám kết thúc.
+- Hospital kiểm tra dị ứng trước khi phát hành đơn. Pharmacy xác minh đơn qua năng lực `prescription-verify`.
+- Khi cấp cứu, bác sĩ có thể mở bản tóm tắt trước khám hoặc danh sách dị ứng sau khi ghi lý do và xác nhận qua hai bước. Core ghi lại lần truy cập để hậu kiểm.
+- Hospital tính tổng chi phí trên server. Insurance đối chiếu qua năng lực `claim-verify`.
 
 ## Kiến trúc
 
@@ -75,19 +75,19 @@ flowchart LR
     Provider -->|Đổi vé và đọc bản ghi| Core
 ```
 
-Hospital phục vụ giao diện và API nghiệp vụ. Core lưu bản ghi riêng của ứng dụng và vận hành hàng đợi BPMN. Các trao đổi liên thông tuân theo hợp đồng Health.
+Hospital cung cấp giao diện và API nghiệp vụ. Core lưu bản ghi riêng của ứng dụng và chạy quy trình hàng đợi bằng BPMN. Các ứng dụng trao đổi dữ liệu theo hợp đồng Health.
 
-Luồng tiếp nhận bắt đầu khi bác sĩ đăng nhập và tra phiếu từ Clinic qua Core. Sau khi đối chiếu, bác sĩ xác nhận tiếp nhận, gọi người bệnh vào khám, lưu ghi nhận và kết thúc lượt.
+Bác sĩ đăng nhập và tra phiếu từ Clinic qua Core. Sau khi đối chiếu phiếu, bác sĩ xác nhận tiếp nhận rồi gọi người bệnh vào khám. Trước khi kết thúc lượt khám, bác sĩ lưu ghi nhận.
 
-- Backend xác minh token OIDC và vai trò `physician` trong danh mục Health.
-- Core áp dụng phạm vi đơn vị cho bản ghi của bác sĩ. Các lần đọc từ Clinic dùng quyền ứng dụng và đồng thuận theo mục đích.
-- Core kiểm tra quyền và ghi nhật ký truy cập cấp cứu để hậu kiểm. Provider xác minh đơn và chi phí bằng vé một lần. [Chi tiết API và phân quyền](docs/API.md)
+- Backend xác minh token OIDC và kiểm tra vai trò `physician` trong danh mục Health.
+- Core giới hạn quyền truy cập bản ghi của bác sĩ theo đơn vị. Khi đọc dữ liệu từ Clinic, Hospital dùng quyền ứng dụng và đồng thuận theo mục đích.
+- Khi bác sĩ truy cập dữ liệu cấp cứu, Core kiểm tra quyền và ghi nhật ký để hậu kiểm. Provider dùng vé một lần để xác minh đơn và chi phí. [Chi tiết API và phân quyền](docs/API.md)
 
 Công nghệ chính gồm Node.js 24, React, TypeScript, Vite, Tailwind CSS và BPMN trên DX-OS.
 
 ## Bắt đầu nhanh
 
-Cần Node.js 24, npm và Junctura DX-OS (Core) 0.6.0 đang chạy với tài khoản, đơn vị và dữ liệu giả lập đã chuẩn bị theo [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) và [demo Health](https://github.com/vku2-open-source-2026/junctura-health/blob/main/demo/README.md).
+Bạn cần Node.js 24 và npm. Trước khi chạy Hospital, hãy khởi động Junctura DX-OS (Core) 0.6.0 và chuẩn bị tài khoản, đơn vị cùng dữ liệu giả lập theo [hướng dẫn Suite 0.6.0](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) và [demo Health](https://github.com/vku2-open-source-2026/junctura-health/blob/main/demo/README.md).
 
 1. Trong thư mục Hospital, cài phụ thuộc backend và web từ lockfile.
 
@@ -96,13 +96,13 @@ Cần Node.js 24, npm và Junctura DX-OS (Core) 0.6.0 đang chạy với tài kh
    npm run web:install
    ```
 
-2. Dựng giao diện. Kết quả nằm trong `web/dist`.
+2. Build giao diện. Kết quả nằm trong `web/dist`.
 
    ```bash
    npm run build
    ```
 
-3. Khởi động server rồi mở <http://localhost:5182>. Đăng nhập bằng tài khoản demo `bacsi.benhvien` để vào màn **Hàng đợi**. Mật khẩu do demo Health tạo trong `.junctura/demo/accounts.env` của Health.
+3. Khởi động server rồi mở <http://localhost:5182>. Đăng nhập bằng tài khoản demo `bacsi.benhvien` để vào màn hình **Hàng đợi**. Demo Health tạo mật khẩu trong file `.junctura/demo/accounts.env` của Health.
 
    ```bash
    npm start
@@ -114,9 +114,9 @@ Chạy bộ kiểm thử backend từ gốc repo.
 npm test
 ```
 
-Bộ kiểm thử đọc danh mục tài khoản giả lập `seed/data/accounts.json` từ checkout Health. Mặc định checkout nằm tại `../junctura-health`. Nếu đặt ở nơi khác, trỏ `JUNCTURA_HEALTH_DIR` tới thư mục gốc của checkout Health. [Hướng dẫn kiểm thử](docs/TESTING.md#kiểm-tra-trên-checkout)
+Bộ kiểm thử đọc danh mục tài khoản giả lập `seed/data/accounts.json` từ checkout Health. Mặc định, bộ kiểm thử tìm checkout ở `../junctura-health`. Nếu bạn đặt checkout ở chỗ khác, hãy trỏ `JUNCTURA_HEALTH_DIR` tới thư mục gốc của checkout đó. [Hướng dẫn kiểm thử](docs/TESTING.md#kiểm-tra-trên-checkout)
 
-[Cấu hình checkout, chế độ phát triển và Compose](docs/CONFIGURATION.md) · [Chuẩn bị provider Clinic và dữ liệu liên thông](docs/WALKTHROUGHS.md#điều-kiện-chạy-liên-thông-local)
+[Cấu hình checkout, chế độ phát triển và Compose](docs/CONFIGURATION.md) · [Chuẩn bị provider Clinic và dữ liệu liên thông](docs/DEMO.md#điều-kiện-chạy-liên-thông-local)
 
 ## Cấu trúc thư mục
 
@@ -137,9 +137,8 @@ Bộ kiểm thử đọc danh mục tài khoản giả lập `seed/data/accounts
 | [Cấu hình và vận hành](docs/CONFIGURATION.md) | Biến môi trường, cách chạy và thiết lập provider. |
 | [API và hợp đồng](docs/API.md) | API Hospital theo nghiệp vụ, mô hình phân quyền và hợp đồng liên thông. |
 | [Kiểm thử](docs/TESTING.md) | Phạm vi kiểm tra backend, web, build và liên thông. |
-| [Hướng dẫn chạy thử](docs/WALKTHROUGHS.md) | Kịch bản tra phiếu, tiếp nhận, khám, kê đơn, cấp cứu và chi phí với dữ liệu giả lập. |
-| [Đối chiếu nâng cấp DX-OS 0.3](docs/UPGRADE-0.3-CHECK.md) | Đối chiếu token ủy quyền, cách ly đơn vị, BPMN và API khi nâng cấp. |
-| [Junctura Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) | Phiên bản các thành phần và cách dựng cả bộ. |
+| [Hướng dẫn chạy thử](docs/DEMO.md) | Kịch bản tra phiếu, tiếp nhận, khám, kê đơn, cấp cứu và chi phí với dữ liệu giả lập. |
+| [Junctura Suite](https://github.com/vku2-open-source-2026/junctura-health/blob/main/docs/SUITE.md) | Phiên bản từng thành phần và cách thiết lập cả bộ. |
 | [Demo Junctura Health](https://github.com/vku2-open-source-2026/junctura-health/blob/main/demo/README.md) | Tài khoản, dữ liệu giả lập, OIDC và provider trong Suite. |
 | [Năng lực DX-OS](https://github.com/vku2-open-source-2026/junctura-dxos/blob/main/docs/CAPABILITIES.md) | C4A, PKI, grant, đồng thuận và hậu kiểm. |
 | [Lịch sử thay đổi](CHANGELOG.md) | Các thay đổi theo phiên bản. |
@@ -149,7 +148,7 @@ Bộ kiểm thử đọc danh mục tài khoản giả lập `seed/data/accounts
 
 Mở [issue trên repo Hospital](https://github.com/vku2-open-source-2026/junctura-hospital/issues) trước khi bắt đầu thay đổi.
 Chạy các kiểm tra và gửi pull request theo [hướng dẫn đóng góp](CONTRIBUTING.md).
-Xem [quy tắc ứng xử](CODE_OF_CONDUCT.md) và [chính sách bảo mật](SECURITY.md) để biết cách báo cáo riêng tư.
+Xem [quy tắc ứng xử](CODE_OF_CONDUCT.md) và [chính sách bảo mật](SECURITY.md) để biết cách gửi báo cáo riêng.
 
 ## Giấy phép
 
