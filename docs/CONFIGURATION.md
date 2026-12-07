@@ -4,13 +4,13 @@
 
 ## Chuẩn bị môi trường
 
-Chọn phiên bản Hospital và DX-OS theo manifest Suite. Đặt hai checkout `junctura-health` và `junctura-dxos` cạnh Hospital hoặc đặt đường dẫn tương ứng. Cần Docker và Docker Compose khi chạy Core, Hospital hoặc provider bằng container. [Phiên bản và kiểm checksum bản phát hành](WALKTHROUGHS.md#bắt-đầu-theo-vai)
+Chọn phiên bản Hospital và DX-OS theo manifest của Suite. Đặt hai checkout `junctura-health` và `junctura-dxos` cạnh checkout Hospital, hoặc cấu hình đường dẫn đến từng checkout. Nếu chạy Core, Hospital hoặc provider trong container, bạn cần Docker và Docker Compose. [Phiên bản và kiểm checksum bản phát hành](DEMO.md#bắt-đầu-theo-vai)
 
-Dùng hướng dẫn chạy thử để chuẩn bị tài khoản, đơn vị và dữ liệu giả lập. Luồng chuyển tuyến, khám, kê đơn và cấp cứu cần C4A với provider HTTPS của Clinic hoạt động. Hàng đợi cần đăng định nghĩa BPMN bằng phiên quản trị tenant và gắn policy đơn vị. [Chuẩn bị Core và Health](WALKTHROUGHS.md#chuẩn-bị-core-và-health) · [Điều kiện liên thông](WALKTHROUGHS.md#điều-kiện-chạy-liên-thông-local) · [Đăng BPMN và chuẩn bị tiếp nhận](WALKTHROUGHS.md#chuẩn-bị-quy-trình-và-thử-dễ-hiểu)
+Làm theo hướng dẫn chạy thử để chuẩn bị tài khoản, đơn vị và dữ liệu giả lập. Các luồng chuyển tuyến, khám, kê đơn và cấp cứu cần C4A. Provider HTTPS của Clinic cũng phải hoạt động để chạy các luồng này. Để dùng hàng đợi, hãy đăng định nghĩa BPMN bằng phiên quản trị tenant rồi gắn policy cho đơn vị. [Chuẩn bị Core và Health](DEMO.md#chuẩn-bị-core-và-health) · [Điều kiện liên thông](DEMO.md#điều-kiện-chạy-liên-thông-local) · [Đăng BPMN và chuẩn bị tiếp nhận](DEMO.md#chuẩn-bị-quy-trình-và-thử-dễ-hiểu)
 
 ## Biến môi trường
 
-Dùng bảng cấu hình trong hướng dẫn chạy thử cho các biến của Health, OIDC và HTTP. Phần đó cũng mô tả thứ tự ưu tiên và cách nạp tệp cục bộ khi chạy trực tiếp bằng Node. Issuer và client web là bắt buộc khi khởi động. Issuer dùng HTTPS hoặc HTTP loopback. `JUNCTURA_APP_ID` cần cho tiếp nhận, cấp cứu và cấu hình provider. Bật liên kết nguồn gốc bản ghi bằng cách đặt biến này cùng `JUNCTURA_CONSOLE_URL`. `PORT` ưu tiên hơn `WEB_PORT`. [Bảng cấu hình cơ bản](WALKTHROUGHS.md#cấu-hình) · [Mẫu cấu hình](../.env.example) · [Mã nạp cấu hình](../server/config.mjs)
+Tra các biến của Health, OIDC và HTTP trong bảng cấu hình của hướng dẫn chạy thử. Hướng dẫn này cũng giải thích thứ tự ưu tiên và cách nạp tệp cục bộ khi chạy trực tiếp bằng Node. Khi khởi động, Hospital yêu cầu issuer và client web. Issuer phải dùng HTTPS hoặc HTTP loopback. Đặt `JUNCTURA_APP_ID` để dùng tính năng tiếp nhận, cấp cứu và cấu hình provider. Để bật liên kết đến nguồn gốc bản ghi, đặt thêm `JUNCTURA_CONSOLE_URL`. Nếu đặt cả hai biến cổng, Hospital ưu tiên `PORT` hơn `WEB_PORT`. [Bảng cấu hình cơ bản](DEMO.md#cấu-hình) · [Mẫu cấu hình](../.env.example) · [Mã nạp cấu hình](../server/config.mjs)
 
 | Biến | Khi dùng | Mặc định hoặc nguồn giá trị |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Dùng bảng cấu hình trong hướng dẫn chạy thử cho các biến của
 | `HOSPITAL_API` | Đích proxy `/api` khi chạy Vite. | `http://127.0.0.1:5192`. |
 | `JUNCTURA_DXOS_DIR` | Checkout Core cho helper vận hành và kiểm thử live. | `../junctura-dxos`. |
 
-Cấu hình xác minh cho Pharmacy dùng `JUNCTURA_PHARMACY_APP_ID`. Để bật provider HTTPS, cần khai báo cả đường dẫn chứng chỉ lẫn đường dẫn khóa TLS. [Biến cấu hình và giá trị mặc định của provider](WALKTHROUGHS.md#provider-xác-minh-cho-pharmacy)
+Dùng `JUNCTURA_PHARMACY_APP_ID` để cấu hình xác minh cho Pharmacy. Khi bật provider HTTPS, hãy khai báo cả đường dẫn đến chứng chỉ và đường dẫn đến khóa TLS. [Biến cấu hình và giá trị mặc định của provider](DEMO.md#provider-xác-minh-cho-pharmacy)
 
 ### Biến của Compose
 
@@ -34,8 +34,8 @@ Cấu hình xác minh cho Pharmacy dùng `JUNCTURA_PHARMACY_APP_ID`. Để bật
 
 ## Cách chạy
 
-Bản build tĩnh, Vite và Compose đều dùng cổng web `5182` theo cấu hình mặc định. Dừng tiến trình đang giữ cổng trước khi chuyển chế độ. Vite chuyển tiếp API sang backend phát triển. Compose mặc định phục vụ web và API, còn provider HTTPS chạy riêng ở `https://hospital.provider.internal:8443` trong mạng nội bộ. [Lệnh chạy Vite và Compose](WALKTHROUGHS.md#build-từ-mã-nguồn) · [Bật và dừng provider HTTPS](WALKTHROUGHS.md#provider-xác-minh-cho-pharmacy)
+Bản build tĩnh, Vite và Compose mặc định dùng chung cổng web `5182`. Trước khi chuyển cách chạy, hãy dừng tiến trình đang dùng cổng đó. Vite chuyển các yêu cầu API sang backend dùng khi phát triển. Theo cấu hình mặc định, Compose phục vụ web và API. Provider HTTPS chạy riêng tại `https://hospital.provider.internal:8443` trong mạng nội bộ. [Lệnh chạy Vite và Compose](DEMO.md#build-từ-mã-nguồn) · [Bật và dừng provider HTTPS](DEMO.md#provider-xác-minh-cho-pharmacy)
 
-- Backend dùng Node.js 24, ES modules và `node:http` để phục vụ API và web tĩnh. Web dùng React, TypeScript, Vite, Tailwind CSS và thành phần của `@junctura/health-ui`. [Phụ thuộc backend](../package.json) · [Phụ thuộc web](../web/package.json)
-- Ảnh container build nhiều giai đoạn và chạy bằng người dùng `node`. [Dockerfile](../Dockerfile) · [Compose web](../compose.yaml) · [Compose provider](../compose.provider-demo.yaml)
-- Dùng `npm run demo:start` để bật điền mẫu. Quy trình chuẩn bị và thu hồi đồng thuận mẫu nằm trong hướng dẫn tiếp nhận. [Chạy demo tiếp nhận](WALKTHROUGHS.md#chuẩn-bị-quy-trình-và-thử-dễ-hiểu)
+- Backend chạy trên Node.js 24, dùng ES modules và phục vụ API cùng web tĩnh qua `node:http`. Phần web dùng React, TypeScript, Vite, Tailwind CSS và các thành phần của `@junctura/health-ui`. [Phụ thuộc backend](../package.json) · [Phụ thuộc web](../web/package.json)
+- Quy trình build image có nhiều giai đoạn. Container chạy với tài khoản `node`. [Dockerfile](../Dockerfile) · [Compose web](../compose.yaml) · [Compose provider](../compose.provider-demo.yaml)
+- Chạy `npm run demo:start` để bật tính năng điền mẫu. Xem cách chuẩn bị và thu hồi đồng thuận mẫu trong hướng dẫn tiếp nhận. [Chạy demo tiếp nhận](DEMO.md#chuẩn-bị-quy-trình-và-thử-dễ-hiểu)
