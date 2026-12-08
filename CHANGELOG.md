@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Nâng `@junctura/health-contracts` lên 1.2.0: thời hạn gọi năng lực 8 giây và phiên bản hợp đồng mới.
 - Đưa nội dung giấy phép của các thành phần bên thứ ba chạy trên trình duyệt vào `THIRD-PARTY-NOTICES.txt`.
 
 ## 0.6.0
