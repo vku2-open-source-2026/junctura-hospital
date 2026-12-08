@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
+import { getContract } from "@junctura/health-contracts";
 import {
   createEmergency,
   validateEmergency,
@@ -85,7 +86,7 @@ function fixture() {
         target: {
           capability: {
             capabilityId: `urn:junctura:capability:${providerAppId}:${e.slug}`,
-            version: "1.1.0",
+            version: getContract(e.slug).version,
           },
         },
         state: "succeeded",
