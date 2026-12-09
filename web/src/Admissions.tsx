@@ -17,7 +17,7 @@ export function AdmissionFailure({ error }: { error: unknown }) {
     : "Chưa xác nhận được kết quả. Làm mới hàng đợi để kiểm tra trước khi thao tác lại; hệ thống sẽ nhận diện lượt đã tiếp nhận.";
   return <ErrorState title="Chưa hoàn tất thao tác tiếp nhận">{message}</ErrorState>;
 }
-export function AdmissionForm({ settings, result, suggested, onShowQueue }: { settings: OidcSettings; result: ReferralResult; suggested?: DemoCase | null; onShowQueue: () => void }) {
+export function AdmissionForm({ settings, result, suggested, onShowQueue, onAccepted }: { settings: OidcSettings; result: ReferralResult; suggested?: DemoCase | null; onShowQueue: () => void; onAccepted?: () => void }) {
   const [name, setName] = useState(suggested?.patientName ?? "");
   const [year, setYear] = useState(suggested ? String(suggested.birthYear) : "");
   const [sex, setSex] = useState(suggested?.sex ?? "unknown");
@@ -32,7 +32,7 @@ export function AdmissionForm({ settings, result, suggested, onShowQueue }: { se
     const controller = new AbortController(); pending.current = controller;
     try { const value = await confirmAdmission(settings, { patientSubject: result.patientSubject, referralId: result.referralId,
       patientName: name, birthYear: year ? Number(year) : null, sex, identityConfirmed: checked }, controller.signal);
-      if (!controller.signal.aborted) setDone(value);
+      if (!controller.signal.aborted) { setDone(value); onAccepted?.(); }
     } catch (failure) { if (!controller.signal.aborted) setError(failure); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
@@ -50,7 +50,7 @@ export function AdmissionForm({ settings, result, suggested, onShowQueue }: { se
       </div>
       <label className="flex items-start gap-2 text-sm text-ink"><input type="checkbox" checked={checked} required disabled={busy} onChange={event => setChecked(event.target.checked)} />Tôi đã đối chiếu mã người bệnh và phiếu chuyển tuyến với đúng người đang tiếp nhận.</label>
       <p className="text-sm text-muted">Bệnh viện kiểm tra lại quyền xem phiếu trước khi tạo lượt mới. Thao tác sẽ lưu thông tin tối thiểu vào Core và tạo quy trình chờ gọi vào khám.</p>
-      <Button type="submit" loading={busy} disabled={!checked || !name.trim() || busy}>{busy ? "Đang xác nhận…" : "Xác nhận tiếp nhận"}</Button>
+      <Button type="submit" loading={busy} disabled={!checked || !name.trim() || busy}>{busy ? "Đang xác nhận…" : result.bundle ? "Nhận" : "Xác nhận tiếp nhận"}</Button>
     </form>
     {error ? <AdmissionFailure error={error} /> : null}
   </Section>;

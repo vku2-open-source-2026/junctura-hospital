@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { qrPath } from "./qr";
 import {
   AlertBanner,
   Badge,
@@ -61,7 +62,9 @@ export function PrescriptionFailure({ error }: { error: unknown }) {
       ? "Kết quả dị ứng cần được rà soát. Đọc cảnh báo mới và ghi lý do trước khi thử phát hành lại."
       : code === "examination_note_required"
         ? "Lưu ghi nhận khám cho lượt này trước khi kê đơn."
-        : code === "invalid_prescription" || code === "duplicate_medicine"
+        : code === "prescription_birth_year_required"
+          ? "Cần có năm sinh đã đối chiếu để nhà thuốc xác minh đơn."
+          : code === "invalid_prescription" || code === "duplicate_medicine"
           ? "Kiểm tra danh mục thuốc, số lượng, cách dùng và không nhập trùng thuốc."
           : code === "prescription_capacity_reached"
             ? "Môi trường demo đã đạt 100 đơn. Liên hệ quản trị viên."
@@ -272,7 +275,7 @@ function PrescriptionPatient({
   );
 }
 export function PrescriptionDetails({ value, provenance }: { value: Prescription; provenance?: Provenance }) {
-  const pharmacyCode = `JH1|RX|${value.prescriptionCode}|${value.patientSubject}`;
+  const pharmacyCode = `${value.medicationRequestId ?? value.prescriptionCode}|${value.hospitalId ?? "benh-vien-a"}`;
   const [copyStatus, setCopyStatus] = useState("");
   async function copyCode() {
     try {
@@ -298,6 +301,11 @@ export function PrescriptionDetails({ value, provenance }: { value: Prescription
       </div>
       <div className="space-y-2">
         <p className="text-sm font-semibold">Mã đơn cho nhà thuốc</p>
+        {value.medicationRequestId && <svg viewBox="-4 -4 37 37" width="148" height="148" role="img"
+          aria-label="Mã QR đơn thuốc" shapeRendering="crispEdges">
+          <rect x="-4" y="-4" width="37" height="37" fill="white" />
+          <path d={qrPath(pharmacyCode)} fill="black" />
+        </svg>}
         <code className="block break-all text-sm">{pharmacyCode}</code>
         <Button variant="secondary" onClick={copyCode}>Sao chép</Button>
         <p role="status" className="text-sm">{copyStatus}</p>

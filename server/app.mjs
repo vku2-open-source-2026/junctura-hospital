@@ -15,7 +15,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff" };
 
 // Thin application boundary adapted from Clinic. Identity stays in Junctura.
-export function createApp({ config, staff, verifier, lookupReferral, admissions, examinations, prescriptions, costs, emergency, emergencyExample, examples, runAsUser }) {
+export function createApp({ config, staff, verifier, lookupReferral, intake, admissions, examinations, prescriptions, costs, emergency, emergencyExample, examples, runAsUser }) {
   const headers = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
     "x-frame-options": "DENY", "cache-control": "no-store",
     "content-security-policy": `default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' ${new URL(config.issuer).origin}; img-src 'self' data:; style-src 'self' 'unsafe-inline'` };
@@ -29,7 +29,7 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
       const path = url.pathname;
       if (path === "/health" && req.method === "GET") return send(200, { status: "ok" });
       if (path === "/api/config" && req.method === "GET") return send(200, {
-        issuer: config.issuer, clientId: config.webClientId, product: "Hospital", facility: config.facility, ...(config.demoEnabled ? { demoEnabled: true } : {}),
+        issuer: config.issuer, clientId: config.webClientId, product: "Bệnh viện A", facility: config.facility, ...(config.demoEnabled ? { demoEnabled: true } : {}),
         provenance: config.provenance ?? null,
       });
       if (path.startsWith("/api/")) {
@@ -45,6 +45,11 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
             if (!config.demoEnabled || !examples) return send(404, { error: "not_found" });
             return send(200, { items: examples });
           }
+          if (path === "/api/intake/load" && req.method === "GET" && intake) {
+            if (url.search) return send(400, { error: "invalid_query" });
+            return send(200, await intake.load());
+          }
+          const intakeDecision = path === "/api/intake/decision" && intake;
           if (path === "/api/admissions" && req.method === "GET") {
             if (url.search) return send(400, { error: "invalid_query" });
             if (!admissions) throw new AdmissionError(503, "admissions_not_configured");
@@ -74,7 +79,7 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
           const rxAction = /^\/api\/prescriptions\/(open|check|issue)$/.exec(path)?.[1];
           const examAction = /^\/api\/examinations\/(open|summary|notes)$/.exec(path)?.[1];
           const admissionAction = /^\/api\/admissions\/([0-9a-f-]{36})\/(call|complete|cancel)$/.exec(path);
-          if (path === "/api/referrals/lookup" || path === "/api/admissions" || admissionAction || examAction || rxAction || emergencyAction || costAction) {
+          if (path === "/api/referrals/lookup" || path === "/api/admissions" || intakeDecision || admissionAction || examAction || rxAction || emergencyAction || costAction) {
             if (req.method !== "POST") return send(405, { error: "method_not_allowed" });
             if (url.search) return send(400, { error: "invalid_lookup" });
             if (!/^application\/json(;|$)/i.test(req.headers["content-type"] ?? "")) return send(415, { error: "json_required" });
@@ -92,7 +97,7 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
             if (emergencyAction && !emergency) throw new ExaminationError(503,"emergency_not_configured");
             if (rxAction && !prescriptions) throw new PrescriptionError(503,"prescriptions_not_configured");
             if (examAction && !examinations) throw new ExaminationError(503, "examinations_not_configured");
-            if (path !== "/api/referrals/lookup" && !admissions && !examAction && !rxAction && !emergencyAction && !costAction) throw new AdmissionError(503, "admissions_not_configured");
+            if (path !== "/api/referrals/lookup" && !admissions && !intakeDecision && !examAction && !rxAction && !emergencyAction && !costAction) throw new AdmissionError(503, "admissions_not_configured");
             const cancellation = new AbortController();
             const disconnect = () => cancellation.abort();
             res.once("close", disconnect);
@@ -105,7 +110,7 @@ export function createApp({ config, staff, verifier, lookupReferral, admissions,
                 if (!res.destroyed) return send(200, result);
                 return;
               }
-              const result = costAction ? await (costAction === "open" ? costs.open(body) : costs.create(body,user)) : emergencyAction ? await (emergencyAction === "access" ? emergency.access(body,user,cancellation.signal) : emergency.end(body,user)) : rxAction ? await (rxAction === "open" ? prescriptions.open(body) : rxAction === "check" ? prescriptions.check(body,cancellation.signal) : prescriptions.issue(body,user,cancellation.signal)) : examAction ? await (examAction === "open" ? examinations.open(body) : examAction === "summary" ? examinations.summary(body, cancellation.signal) : examinations.save(body, user)) : path === "/api/referrals/lookup" ? await lookupReferral(body, cancellation.signal)
+              const result = intakeDecision ? await (admissions?.withWriteLock ? admissions.withWriteLock(() => intake.decide(body, cancellation.signal)) : intake.decide(body, cancellation.signal)) : costAction ? await (costAction === "open" ? costs.open(body) : costs.create(body,user)) : emergencyAction ? await (emergencyAction === "access" ? emergency.access(body,user,cancellation.signal) : emergency.end(body,user)) : rxAction ? await (rxAction === "open" ? prescriptions.open(body) : rxAction === "check" ? prescriptions.check(body,cancellation.signal) : prescriptions.issue(body,user,cancellation.signal)) : examAction ? await (examAction === "open" ? examinations.open(body) : examAction === "summary" ? examinations.summary(body, cancellation.signal) : examinations.save(body, user)) : path === "/api/referrals/lookup" ? await lookupReferral(body, cancellation.signal)
                 : await admissions.admit(body, user, cancellation.signal);
               if (!res.destroyed) return send((path === "/api/admissions" || examAction === "notes" || rxAction === "issue" || costAction === "create") && result.created ? 201 : 200, result);
               return;

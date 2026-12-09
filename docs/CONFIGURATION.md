@@ -18,11 +18,19 @@ Tra các biến của Health, OIDC và HTTP trong bảng cấu hình của hư�
 | `JUNCTURA_REFERRAL_PROVIDER_APP_ID` | Xác định provider Clinic cho phiếu chuyển tuyến, tóm tắt trước khám và dị ứng. | ID trong cấu hình demo Clinic nếu có. |
 | `JUNCTURA_INSURANCE_APP_ID` | Xác định bên gọi hợp lệ cho `claim-verify`. | ID trong cấu hình demo Insurance nếu có. |
 | `JUNCTURA_UNIT` | Ngoài việc chọn `recipientUnit` trong helper, biến này xác định phạm vi đơn vị khi provider chạy cùng tiến trình web đọc bản ghi qua Core. | Runtime để trống. Demo Health đặt `benh-vien-x`. |
+| `JUNCTURA_HOSPITAL_B_APP_ID` | ID ứng dụng Bệnh viện B được gọi `transfer-summary` qua Core. | Để trống thì chưa cấp quyền gọi. |
+| `HOSPITAL_LOAD_THRESHOLD` | Số ca chờ tối đa trước khi Bệnh viện A gợi ý chuyển viện. | `5` |
 | `HOSPITAL_DEMO` | Đặt `true` để bật lựa chọn điền mẫu sau đăng nhập. | Tắt. |
 | `HOSPITAL_API` | Đích proxy `/api` khi chạy Vite. | `http://127.0.0.1:5192`. |
 | `JUNCTURA_DXOS_DIR` | Checkout Core cho helper vận hành và kiểm thử live. | `../junctura-dxos`. |
 
 Dùng `JUNCTURA_PHARMACY_APP_ID` để cấu hình xác minh cho Pharmacy. Khi bật provider HTTPS, hãy khai báo cả đường dẫn đến chứng chỉ và đường dẫn đến khóa TLS. [Biến cấu hình và giá trị mặc định của provider](DEMO.md#provider-xác-minh-cho-pharmacy)
+
+### Liên thông FHIR tại Bệnh viện A
+
+Đặt `JUNCTURA_UNIT=benh-vien-a` và cấp quyền nhóm `tiep-nhan-benh-vien-a` cho người tiếp nhận trong Core. Công bố BPMN `junctura_chuyen_tuyen` từ Health cho quy trình dùng chung và giữ BPMN hàng đợi khám của Hospital. Bảng tải dùng inbox của nhóm và ID phiếu `ServiceRequest` trong input của execution (`serviceRequest.id`, `referralId` hoặc `ma_ho_so`).
+
+Công bố manifest 2.0.0 của `referral-summary` và `allergy-list` tại Clinic và của `transfer-summary`, `prescription-verify`, `prescription-dispensed` tại Hospital. Cấu hình grant, đồng thuận và quyền đọc/ghi các kho Core tương ứng. Hồ sơ tiếp nhận và đơn tiếp tục dùng kho hiện có. Hồ sơ chuyển viện dùng `hospital_fhir_transfers`, thông báo phát thuốc dùng `hospital_fhir_dispenses`. QR chứa hai ID theo thứ tự `medicationRequestId|hospitalId`.
 
 ### Biến của Compose
 

@@ -131,9 +131,9 @@ test("cancellation and bad patient IDs never submit a capability", async () => {
 
 test("allergy-list uses its own Health manifest and treatment consent",async()=>{
  const m=buildManifest("allergy-list",providerAppId),published={state:"published",capabilityId:m.capabilityId,providerAppId,version:m.version,digest:`sha256:${createHash("sha256").update(canonical(m)).digest("hex")}`};const calls=[];
- const output={allergies:example.allergies,allergyState:example.allergyState,updatedAt:example.updatedAt};
+ const output=JSON.parse(readFileSync(new URL("../node_modules/@junctura/health-contracts/examples/allergy-list.json", import.meta.url))).output;
  const lookup=createAllergyLookup({providerAppId,junctura:{discover:async()=>({items:[published]}),execute:async(...args)=>{calls.push(args);return {executionId};},waitForExecution:async()=>({state:"succeeded",output})}});
- assert.deepEqual((await lookup(subject)).summary,output);assert.equal(calls[0][0].capability.capabilityId,m.capabilityId);assert.deepEqual(calls[0][3],{purpose:"treatment",dataSubject:subject});
+ assert.deepEqual((await lookup(subject)).bundle,output);assert.equal(calls[0][0].capability.capabilityId,m.capabilityId);assert.deepEqual(calls[0][3],{purpose:"treatment",dataSubject:subject});
 });
 
 test("both Core consent codes map to the treatment-consent response", async () => {

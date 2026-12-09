@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { buildManifest } from "@junctura/health-contracts";
@@ -8,9 +9,9 @@ import { createReferralLookup, validateLookup } from "../server/referrals.mjs";
 const providerAppId = "11111111-1111-4111-8111-111111111111";
 const subject = "22222222-2222-4222-8222-222222222222";
 const executionId = "33333333-3333-4333-8333-333333333333";
-const input = { patientSubject: subject, referralId: "CT-TEST" };
-const output = { referralId: "CT-TEST", issuedAt: "2026-11-01T09:30:00.000Z", fromFacility: "Trạm giả lập", toFacility: "Bệnh viện giả lập",
-  urgency: "urgent", reason: "Lý do giả lập", provisionalDiagnosis: { code: "", name: "Chưa rõ" }, treatmentGiven: "Chưa rõ" };
+const example = JSON.parse(readFileSync(new URL("../node_modules/@junctura/health-contracts/examples/referral-summary.json", import.meta.url)));
+const input = { patientSubject: subject, ...example.input };
+const output = example.output;
 const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(",")}]` : value && typeof value === "object" ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}` : JSON.stringify(value);
 const manifest = buildManifest("referral-summary", providerAppId);
 const item = { capabilityId: manifest.capabilityId, providerAppId, version: manifest.version, digest: `sha256:${createHash("sha256").update(canonical(manifest)).digest("hex")}`, state: "published" };
@@ -24,7 +25,8 @@ function fixture(overrides = {}) {
 test("uses exact Health manifest, input, subject context and the Core SDK", async () => {
   const { lookup, calls } = fixture();
   const result = await lookup(input);
-  assert.deepEqual(result.referral, output);
+  assert.deepEqual(result.bundle, output);
+  assert.equal(result.referral.toFacility, "benh-vien-a");
   const [, target, payload, key, context] = calls.find(call => call[0] === "execute");
   assert.deepEqual(target, { kind: "capability", capability: { capabilityId: item.capabilityId, version: item.version, manifestDigest: item.digest } });
   assert.deepEqual(payload, { referralId: input.referralId });
@@ -42,7 +44,7 @@ test("discovers across pages but refuses a different contract digest or provider
   const { lookup, calls } = fixture({ discover: async ({ cursor }) => !cursor ? { items: [], nextCursor: "next" } : { items: [item] } });
   assert.equal((await lookup(input)).executionId, executionId);
   assert.equal(calls.filter(call => call[0] === "execute").length, 1);
-  for (const changed of [{ digest: "sha256:bad" }, { providerAppId: subject }, { version: "2.0.0" }, { state: "revoked" }]) {
+  for (const changed of [{ digest: "sha256:bad" }, { providerAppId: subject }, { version: "1.2.0" }, { state: "revoked" }]) {
     const f = fixture({ discover: async () => ({ items: [{ ...item, ...changed }] }) });
     await assert.rejects(f.lookup(input), { code: "referral_capability_unavailable" });
     assert.equal(f.calls.some(call => call[0] === "execute"), false);
@@ -69,8 +71,10 @@ test("keeps consent, access denial, timeout and provider failures distinct", asy
   ]) await assert.rejects(fixture({ waitForExecution: async () => result }).lookup(input), { code });
 });
 test("refuses invalid output, wrong referral, unknown urgency and invalid dates", async () => {
-  for (const changed of [{ diagnosis: "private" }, { referralId: "OTHER" }, { urgency: "nonsense" }, { issuedAt: "x".repeat(24) }]) {
-    await assert.rejects(fixture({ waitForExecution: async () => ({ state: "succeeded", output: { ...output, ...changed } }) }).lookup(input), { code: "invalid_referral_output" });
+  for (const [index, changed] of [[0, { diagnosis: "private" }], [0, { id: "OTHER" }], [0, { priority: "nonsense" }], [2, { period: { start: "x".repeat(24) } }]]) {
+    const invalid = structuredClone(output);
+    Object.assign(invalid.entry[index].resource, changed);
+    await assert.rejects(fixture({ waitForExecution: async () => ({ state: "succeeded", output: invalid }) }).lookup(input), { code: "invalid_referral_output" });
   }
 });
 test("missing Core configuration fails explicitly", async () => {
@@ -79,7 +83,7 @@ test("missing Core configuration fails explicitly", async () => {
 test("asks once more when the first answer misses Core's deadline, and only once", async () => {
   const states = [{ state: "outcome_unknown", error: "execution_deadline_expired" }, { state: "succeeded", output }];
   const { lookup, calls } = fixture({ waitForExecution: async () => states.shift() });
-  assert.deepEqual((await lookup(input)).referral, output);
+  assert.deepEqual((await lookup(input)).bundle, output);
   assert.equal(calls.filter(call => call[0] === "execute").length, 2);
   const again = fixture({ waitForExecution: async () => ({ state: "outcome_unknown" }) });
   await assert.rejects(again.lookup(input), { code: "referral_provider_failed" });

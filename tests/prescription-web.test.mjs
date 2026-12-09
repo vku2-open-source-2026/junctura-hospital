@@ -16,7 +16,7 @@ async function loadComponents() {
     "./Examination": { ExaminationFailure: () => null },
     "@junctura/health-ui": await import(new URL("../web/node_modules/@junctura/health-ui/dist/index.js", import.meta.url)),
   };
-  for (const file of ["api.ts", "Prescriptions.tsx"]) {
+  for (const file of ["api.ts", "qr.ts", "Prescriptions.tsx"]) {
     const source = readFileSync(new URL(`../web/src/${file}`, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -59,15 +59,16 @@ test("prescription details display and copy the exact Pharmacy payload", options
   t.after(() => dom.window.close());
   const { render, fireEvent, act } = requireWeb("@testing-library/react/pure");
   const value = {
-    id: "rx", prescriptionCode: "DT-TEST",
+    id: "rx", prescriptionCode: "DT-TEST", medicationRequestId: "DT-TEST", hospitalId: "benh-vien-a",
     patientSubject: "12345678-1234-4123-8123-123456789abc",
     createdBy: { displayName: "Bác sĩ" },
     issuedAt: "2026-12-01T12:00:00Z", expiresAt: "2026-12-10T12:00:00Z", items: [],
   };
   const view = render(createElement(PrescriptionDetails, { value }));
   try {
-    const payload = "JH1|RX|DT-TEST|12345678-1234-4123-8123-123456789abc";
+    const payload = "DT-TEST|benh-vien-a";
     assert.equal(view.getByText(payload).tagName, "CODE");
+    assert.ok(view.getByRole("img", { name: "Mã QR đơn thuốc" }));
     await act(async () => fireEvent.click(view.getByRole("button", { name: "Sao chép" })));
     assert.deepEqual(writeText.mock.calls[0].arguments, [payload]);
     assert.equal(view.getByText("Đã sao chép mã đơn.").getAttribute("role"), "status");

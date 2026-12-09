@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
-import { getContract, validateValue } from "@junctura/health-contracts";
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { buildBundle, buildMedicationRequest, buildPatient, readBundle, readMedicationDispense } from "@junctura/health-contracts/fhir";
+import { entriesFor, ref, storedTextConcept, writeFhir } from "./fhir.mjs";
 import { ExaminationError } from "./previsit.mjs";
 import { AdmissionError } from "./admissions.mjs";
 import { isCoreError } from "./core.mjs";
 import { findAllergyConflicts } from "./allergy-rules.mjs";
+import drugs from "./registry-drugs.json" with { type: "json" };
 export const COLLECTION = "hospital_prescriptions_v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const contract = getContract("prescription-verify");
+const DISPENSES = "hospital_fhir_dispenses";
 export class PrescriptionError extends Error {
   constructor(status, code, check) {
     super(code);
@@ -35,14 +37,8 @@ const multiline = (v, max) =>
   v.length <= max &&
   v.isWellFormed() &&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(v);
-export async function loadPrescriptionCatalog(healthDir) {
-  const { HOSPITAL_DRUGS } = await import(
-    pathToFileURL(resolve(healthDir, "seed/catalog.mjs")).href
-  );
-  return HOSPITAL_DRUGS.map((item) => ({
-    name: item.name,
-    strength: item.strength,
-  }));
+export function loadPrescriptionCatalog() {
+  return drugs.map(item => ({ ...item, strength: "Theo chỉ định" }));
 }
 export function validatePrescription(body, catalog, issue = false) {
   const keys = [
@@ -67,8 +63,7 @@ export function validatePrescription(body, catalog, issue = false) {
   const items = body.items.map((item) => {
     if (
       !exact(item, ["name", "strength", "quantity", "instructions"]) ||
-      validateValue(contract.outputSchema.properties.items.items, item)
-        .length ||
+      !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000 ||
       !text(item.name, 160) ||
       !text(item.strength, 80) ||
       !multiline(item.instructions, 240) ||
@@ -131,11 +126,17 @@ const same = (a, b) =>
     b.validDays,
     b.overrideReason,
   ]);
+const storedMedication = resource => ({
+  ...resource,
+  medicationCodeableConcept: storedTextConcept(resource.medicationCodeableConcept),
+});
+const readStoredDispense = row => readMedicationDispense(storedMedication(row.data));
 export function createPrescriptions({
   junctura,
   examinations,
   lookupAllergies,
   catalog = [],
+  hospitalId,
   now = () => new Date(),
 }) {
   let tail = Promise.resolve();
@@ -168,7 +169,7 @@ export function createPrescriptions({
       !uuid.test(d.patientSubject ?? "") ||
       !uuid.test(d.requestId ?? "") ||
       d.prescriptionCode !== prescriptionCode(d.requestId) ||
-      !text(d.patientName, 160) ||
+      (!d.fhir && !text(d.patientName, 160)) ||
       !text(d.createdBy?.subject, 160) ||
       !text(d.createdBy?.displayName, 160) ||
       !Number.isFinite(Date.parse(d.issuedAt)) ||
@@ -177,6 +178,12 @@ export function createPrescriptions({
     )
       throw new PrescriptionError(502, "invalid_prescription_record");
     try {
+      const fhir = d.fhir && readBundle({
+        ...d.fhir,
+        entry: d.fhir.entry.map(entry => entry.resource.resourceType === "MedicationRequest"
+          ? { ...entry, resource: storedMedication(entry.resource) }
+          : entry),
+      }, "prescription-verify");
       validatePrescription(
         Object.fromEntries(
           [
@@ -189,15 +196,21 @@ export function createPrescriptions({
             "overrideReason",
           ].map((k) => [k, d[k]]),
         ),
-        catalog,
+        [...catalog, ...d.items],
         true,
       );
+      return fhir ? { ...row, data: { ...d, fhir } } : row;
     } catch {
       throw new PrescriptionError(502, "invalid_prescription_record");
     }
-    return row;
   }
-  async function records() {
+  async function dispenseRecords(query) {
+    const page = await (await junctura.request(`/v2/data/${DISPENSES}?${query}`)).json();
+    if (!Array.isArray(page.items)) throw new PrescriptionError(502, "invalid_dispense_record");
+    return page.items.map(readStoredDispense);
+  }
+  const requestRefs = dispense => dispense.authorizingPrescription.map(item => item.reference);
+  async function records(withDispenses = false) {
     const result = await (
       await junctura.request(`/v2/data/${COLLECTION}?limit=100`)
     ).json();
@@ -215,25 +228,46 @@ export function createPrescriptions({
         throw new PrescriptionError(502, "invalid_prescription_record");
       if (!old) byId.set(row.data.requestId, row);
     }
-    return { rows: [...byId.values()], atCapacity: result.items.length >= 100 };
+    const rows = [...byId.values()];
+    if (withDispenses && rows.some(row => row.data.fhir)) {
+      const dispenses = new Set();
+      let cursor;
+      const seen = new Set();
+      do {
+        const query = new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) });
+        const page = await (await junctura.request(`/v2/data/${DISPENSES}?${query}`)).json();
+        if (!Array.isArray(page.items) || (page.nextCursor && (typeof page.nextCursor !== "string" || seen.has(page.nextCursor))))
+          throw new PrescriptionError(502, "invalid_dispense_record");
+        page.items.map(readStoredDispense).flatMap(requestRefs).forEach(reference => dispenses.add(reference));
+        cursor = page.nextCursor;
+        seen.add(cursor);
+      } while (cursor);
+      for (const row of rows) {
+        row.dispensed = row.data.fhir && entriesFor(row.data.fhir, "MedicationRequest").every(item =>
+          dispenses.has(ref("MedicationRequest", item.id).reference));
+      }
+    }
+    return { rows, atCapacity: result.items.length >= 100 };
   }
   const view = (row) => {
     const d = row.data;
+    const patient = d.fhir && entriesFor(d.fhir, "Patient")[0];
     return {
       id: row.id,
       requestId: d.requestId,
       admissionId: d.admissionId,
       noteId: d.noteId,
       patientSubject: d.patientSubject,
-      patientName: d.patientName,
-      birthYear: d.birthYear,
+      patientName: patient?.name[0]?.text ?? d.patientName,
+      birthYear: patient ? Number(patient.birthDate.slice(0, 4)) : d.birthYear,
       sex: d.sex,
       prescriptionCode: d.prescriptionCode,
       issuedAt: d.issuedAt,
       expiresAt: d.expiresAt,
       items: d.items,
       createdBy: d.createdBy,
-      dispensed: d.dispensed,
+      dispensed: row.dispensed ?? d.dispensed,
+      ...(d.fhir ? { medicationRequestId: d.prescriptionCode, hospitalId } : {}),
       expired: Date.parse(d.expiresAt) <= now().getTime(),
     };
   };
@@ -248,6 +282,9 @@ export function createPrescriptions({
     const value = await lookupAllergies(admission.patientSubject, signal);
     const allergy = value.summary;
     const conflicts = findAllergyConflicts(input.items, allergy.allergies);
+    if (value.bundle && admission.fhirPatientId &&
+        entriesFor(value.bundle, "Patient")[0].id !== admission.fhirPatientId)
+      throw new PrescriptionError(502, "invalid_summary");
     const age = now().getTime() - Date.parse(allergy.updatedAt);
     if (age < -300000) throw new PrescriptionError(502, "invalid_summary");
     const stale = age > 365 * 86400000;
@@ -272,7 +309,7 @@ export function createPrescriptions({
     catalog: () => catalog,
     list: () =>
       guard(async () => {
-        const result = await records();
+        const result = await records(true);
         return {
           items: result.rows
             .sort((a, b) => b.data.issuedAt.localeCompare(a.data.issuedAt))
@@ -285,7 +322,7 @@ export function createPrescriptions({
         if (!exact(body, ["admissionId"]) || !uuid.test(body.admissionId ?? ""))
           throw new PrescriptionError(400, "invalid_prescription");
         const examination = await examinations.open(body);
-        const result = await records();
+        const result = await records(true);
         const own = result.rows.filter(
           (row) => row.data.admissionId === body.admissionId,
         );
@@ -360,6 +397,24 @@ export function createPrescriptions({
               stale: check.stale,
             },
           };
+          if (hospitalId) {
+            if (!admission.birthYear) throw new PrescriptionError(400, "prescription_birth_year_required");
+            const patient = buildPatient({
+              id: admission.fhirPatientId ?? admission.patientSubject,
+              name: [{ text: admission.patientName }], birthDate: String(admission.birthYear),
+            }, "prescription-verify");
+            const requests = input.items.map((item, index) => buildMedicationRequest({
+              id: index ? `${data.prescriptionCode}-${index + 1}` : data.prescriptionCode,
+              status: "active", intent: "order", subject: ref("Patient", patient.id),
+              requester: ref("Organization", hospitalId),
+              medicationCodeableConcept: { text: item.name },
+              dosageInstruction: [{ text: `${item.instructions} (số lượng: ${item.quantity})` }],
+              dispenseRequest: { validityPeriod: { start: issuedAt, end: expiresAt } },
+            }));
+            data.fhir = buildBundle([patient, ...requests], "prescription-verify");
+            delete data.patientName;
+            delete data.birthYear;
+          }
           let row;
           try {
             row = checked(await junctura.createRecord(COLLECTION, data, input.requestId));
@@ -378,6 +433,43 @@ export function createPrescriptions({
           return { prescription: view(row), created: true };
         }),
       ),
+    verifyFhir: (subject, { medicationRequestId, hospitalId: requestedHospital }) => guard(async () => {
+      const missing = () => new PrescriptionError(404, "prescription_not_found");
+      if (requestedHospital !== hospitalId || !hospitalId) throw missing();
+      const { rows } = await records();
+      const row = rows.find(({ data }) => data.patientSubject === subject && data.fhir &&
+        entriesFor(data.fhir, "MedicationRequest").some(request => request.id === medicationRequestId));
+      if (!row) throw missing();
+      const bundle = row.data.fhir;
+      if (medicationRequestId === row.data.prescriptionCode) return bundle;
+      return buildBundle([
+        ...entriesFor(bundle, "Patient"),
+        ...entriesFor(bundle, "MedicationRequest").filter(request => request.id === medicationRequestId),
+      ], "prescription-verify");
+    }),
+    dispense: (subject, input) => serial(() => guard(async () => {
+      let resource;
+      try { resource = readMedicationDispense(input); }
+      catch { throw new PrescriptionError(400, "invalid_dispense"); }
+      if (resource.status !== "completed") throw new PrescriptionError(400, "invalid_dispense");
+      const references = requestRefs(resource);
+      const { rows } = await records();
+      const requests = rows.filter(row => row.data.patientSubject === subject && row.data.fhir)
+        .flatMap(row => entriesFor(row.data.fhir, "MedicationRequest"));
+      if (!references.length || !references.every(reference => requests.some(request =>
+        reference === ref("MedicationRequest", request.id).reference &&
+        (!resource.subject || resource.subject.reference === request.subject.reference) &&
+        resource.medicationCodeableConcept.text === request.medicationCodeableConcept.text)))
+        throw new PrescriptionError(404, "prescription_not_found");
+      const prior = await dispenseRecords(new URLSearchParams({ limit: "2", "where[id]": `eq:${JSON.stringify(resource.id)}` }));
+      if (prior.length) {
+        if (isDeepStrictEqual(prior[0], resource)) return { accepted: true };
+        throw new PrescriptionError(409, "dispense_id_conflict");
+      }
+      await writeFhir(junctura, DISPENSES, "medicationdispense.prescription-dispensed", resource,
+        createHash("sha256").update(resource.id).digest("hex"));
+      return { accepted: true };
+    })),
     verify: (patientSubject, code) =>
       guard(async () => {
         const result = await records();

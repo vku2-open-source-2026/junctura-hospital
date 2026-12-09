@@ -70,12 +70,12 @@ test("intake preserves the whole pasted patient identifier and validates on subm
   assert.equal(field.getAttribute("aria-invalid"), null);
   await user.click(view.getByRole("button", { name: "Tra cứu phiếu" }));
   assert.equal(field.getAttribute("aria-invalid"), "true");
-  assert.equal(request.mock.callCount(), 0);
+  assert.equal(request.mock.calls.filter(call => call.arguments[0] === "/api/referrals/lookup").length, 0);
   await user.clear(field);
   await user.paste(` ${subject.toUpperCase()} `);
   assert.equal(field.value, subject.toUpperCase());
   await user.click(view.getByRole("button", { name: "Tra cứu phiếu" }));
-  assert.deepEqual(JSON.parse(request.mock.calls[0].arguments[1].body), { patientSubject: subject, referralId: "CT-TEST" });
+  assert.deepEqual(JSON.parse(request.mock.calls.find(call => call.arguments[0] === "/api/referrals/lookup").arguments[1].body), { patientSubject: subject, referralId: "CT-TEST" });
 });
 
 test("emergency preserves the pasted identifier and keeps an overlong reason editable in step two", options, async t => {
@@ -249,7 +249,7 @@ for (const [status, hasNote] of [["called", true], ["done", true], ["done", fals
   test(`examination shows the right actions for ${status} with ${hasNote ? "a saved note" : "no notes"}`, options, async t => {
     const admission = { id: "55555555-5555-4555-8555-555555555555", patientSubject: subject, patientName: "Người bệnh giả lập",
       birthYear: 1990, sex: "unknown", referralId: "CT-TEST", status };
-    const note = { id: "note", reason: "Đau họng", findings: "Họng đỏ", diagnosis: { code: "J02", name: "Viêm họng" },
+    const note = { id: "note", reason: "Đau họng", findings: "Họng đỏ", diagnosis: { name: "Viêm họng" },
       plan: "Theo dõi tại nhà", createdBy: { displayName: "Bác sĩ giả lập" }, createdAt: "2026-12-05T10:00:00Z" };
     t.mock.method(globalThis, "fetch", async path => {
       if (path === "/api/admissions") return Response.json({ items: [] });
@@ -271,7 +271,7 @@ for (const [status, hasNote] of [["called", true], ["done", true], ["done", fals
     }
     if (hasNote) {
       const saved = testing.within(view.getByRole("list", { name: "Các ghi nhận khám tại bệnh viện" }));
-      for (const value of [note.reason, note.findings, "J02 · Viêm họng", note.plan]) assert.ok(saved.getByText(value));
+      for (const value of [note.reason, note.findings, note.diagnosis.name, note.plan]) assert.ok(saved.getByText(value));
       if (status === "called" || status === "done") {
         testing.fireEvent.click(saved.getByRole("button", { name: "Kê đơn từ ghi nhận này" }));
         testing.fireEvent.click(saved.getByRole("button", { name: "Lập chi phí từ ghi nhận này" }));

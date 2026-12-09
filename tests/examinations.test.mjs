@@ -17,7 +17,7 @@ const input = () => ({
   requestId: randomUUID(),
   reason: "Lý do giả lập",
   findings: "Ghi nhận giả lập",
-  diagnosis: { code: "", name: "Nhận định giả lập" },
+  diagnosis: { name: "Nhận định giả lập" },
   plan: "Kế hoạch giả lập",
 });
 function fixture() {
@@ -162,7 +162,8 @@ test("rejects unknown fields, controls, missing diagnosis and excessive note dat
     { findings: "" },
     { reason: "x".repeat(241) },
     { plan: "\u0000" },
-    { diagnosis: { code: "", name: "" } },
+    { diagnosis: { name: "" } },
+    { diagnosis: { name: "Ghi nhận giả lập", code: "legacy" } },
     { requestId: "wrong" },
   ])
     assert.throws(() => validateNote({ ...input(), ...changed }), {
@@ -177,4 +178,14 @@ test("a stored note linked to a different patient is never shown under this admi
   await assert.rejects(f.service.open({ admissionId }), {
     code: "invalid_note_record",
   });
+});
+
+
+test("older examination notes still return the diagnosis text", async () => {
+  const f = fixture();
+  const body = input();
+  await f.service.save(body, actor);
+  f.rows[0].data.diagnosis.code = "legacy";
+  const { notes } = await f.service.open({ admissionId });
+  assert.deepEqual(notes[0].diagnosis, body.diagnosis);
 });

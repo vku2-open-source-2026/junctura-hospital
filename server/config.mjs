@@ -30,13 +30,15 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
   const pharmacyAppId = get("JUNCTURA_PHARMACY_APP_ID") ?? (existsSync(pharmacyEnv) ? parseEnv(readFileSync(pharmacyEnv, "utf8")).JUNCTURA_APP_ID : undefined);
   const insuranceEnv = resolve(healthDir, ".junctura/demo/junctura-insurance.env");
   const insuranceAppId = get("JUNCTURA_INSURANCE_APP_ID") ?? (existsSync(insuranceEnv) ? parseEnv(readFileSync(insuranceEnv,"utf8")).JUNCTURA_APP_ID : undefined);
+  const loadThreshold = Number(get("HOSPITAL_LOAD_THRESHOLD") ?? 5);
+  if (!Number.isSafeInteger(loadThreshold) || loadThreshold < 0) throw new Error("HOSPITAL_LOAD_THRESHOLD must be a non-negative integer.");
   const unit = get("JUNCTURA_UNIT");
   if (unit !== undefined && !/^[a-z][a-z0-9-]{1,63}$/.test(unit)) throw new Error("JUNCTURA_UNIT must be a directory unit id.");
   const cert = get("PROVIDER_TLS_CERT"), key = get("PROVIDER_TLS_KEY");
   const providerPort = Number(get("PROVIDER_PORT") ?? 8443);
   if (Boolean(cert) !== Boolean(key) || !Number.isInteger(providerPort) || providerPort < 1 || providerPort > 65535) throw new Error("Invalid provider TLS configuration");
   return Object.freeze({
-    pharmacyAppId, insuranceAppId, provider: cert ? Object.freeze({ certFile: resolve(cwd, cert), keyFile: resolve(cwd, key), host: get("PROVIDER_BIND") ?? "127.0.0.1", port: providerPort }) : null,
+    pharmacyAppId, insuranceAppId, loadThreshold, transferConsumerAppId: get("JUNCTURA_HOSPITAL_B_APP_ID"), provider: cert ? Object.freeze({ certFile: resolve(cwd, cert), keyFile: resolve(cwd, key), host: get("PROVIDER_BIND") ?? "127.0.0.1", port: providerPort }) : null,
     junctura: baseUrl && clientId && clientSecret ? Object.freeze({ baseUrl, clientId, clientSecret }) : null,
     referralProviderAppId: providerAppId,
     appId: ownerAppId, healthDir, demoEnabled: get("HOSPITAL_DEMO") === "true",
@@ -46,5 +48,5 @@ export function loadConfig({ env = process.env, cwd = process.cwd() } = {}) {
     accountsFile: resolve(healthDir, "seed/data/accounts.json"),
     subjectsFile: resolve(healthDir, ".junctura/demo/subjects.json"),
     staticDir: resolve(cwd, get("HOSPITAL_STATIC_DIR") ?? "web/dist"),
-    facility: "Bệnh viện" });
+    facility: "Bệnh viện A" });
 }

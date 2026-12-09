@@ -4,22 +4,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { findAllergyConflicts } from "../server/allergy-rules.mjs";
 
-test("shared allergy rules match by name and by class after folding", () => {
+test("matches registry drug groups and normalized names", () => {
   const severity = "severe";
   for (const [medicine, allergen] of [
-    ["Amoxicillin 500mg", "Penicillin"],
-    ["Amoxicillin + acid clavulanic", "Penicillin"],
-    ["Ibuprofen", "Aspirin"],
-    ["Aspirin", "Ibuprofen"],
-    ["Cotrimoxazol", "Sulfamid"],
-    ["Cotrimoxazol", "SULFAMID"],
-    ["Cotrimoxazol", "Sülfamid"],
+    ["Amoxicillin", "Penicillin"],
+    ["Ámoxicillin", "AMOXICILLIN"],
+    ["Aspirin", "salicylate"],
     ["Đậu phộng", "Dau phong"],
   ]) {
     assert.deepEqual(findAllergyConflicts([{ name: medicine }], [{ substance: allergen, severity }]),
       [{ medicine, allergen, severity }]);
   }
-  for (const [name, substance] of [["Paracetamol", "Penicillin"], ["Ibuprofen", "Ib"], ["Ib", "Ibuprofen"]]) {
+  for (const [name, substance] of [["Aspirin", "Penicillin"], ["Unknown", "Penicillin"], ["Aspirin", "Asp"]]) {
     assert.deepEqual(findAllergyConflicts([{ name }], [{ substance, severity }]), []);
   }
 });

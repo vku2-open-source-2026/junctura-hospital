@@ -55,7 +55,7 @@ export function Workspace({ me, facility, onSignOut, settings, provenance, demoE
   const [examId, setExamId] = useState<string | null>(null);
   const page = pages.find(item => item.id === current)!;
   const roleLabel = ({ physician: "Bác sĩ" } as Record<string, string>)[me.role] ?? me.role;
-  return <AppShell product="Hospital" nav={nav} current={current} onNavigate={id => { setExamId(null); setEmergencySubject(null); setRxContext(null); setCostContext(null); setNavKey(k => k + 1); setCurrent(id); }}
+  return <AppShell product="Bệnh viện A" nav={nav} current={current} onNavigate={id => { setExamId(null); setEmergencySubject(null); setRxContext(null); setCostContext(null); setNavKey(k => k + 1); setCurrent(id); }}
     unit={{ name: facility }} user={{ name: me.displayName, role: roleLabel, unit: facility }} onSignOut={onSignOut}
     status={demoEnabled ? <Badge>Demo · dữ liệu giả lập</Badge> : undefined}>
     <PageHeader title={page.label} description={page.description} badges={["intake", "queue", "exam", "prescriptions", "emergency", "costs"].includes(current) ? <Badge>Dùng dịch vụ Junctura</Badge> : <Badge>Chưa triển khai</Badge>} />
@@ -87,7 +87,7 @@ export function App() {
   if (state.kind === "forbidden") return <main className="space-y-4 p-6"><PermissionState title="Bạn chưa có quyền vào Hospital">Chỉ tài khoản bác sĩ của bệnh viện đã được cấp quyền mới có thể sử dụng Hospital. Nếu bạn là bác sĩ, hãy liên hệ quản trị viên để kiểm tra quyền của tài khoản.</PermissionState><div className="text-center"><Button onClick={signOut}>Đổi tài khoản</Button></div></main>;
   if (state.kind === "ready" && config) return <Workspace me={state.me} facility={config.facility} onSignOut={signOut} settings={config} provenance={config.provenance} demoEnabled={config.demoEnabled} />;
   if (!signInPage) return <Landing onSignIn={() => setSignInPage(true)} />;
-  return <SignInPage signInLabel="Đăng nhập" product="Hospital" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
+  return <SignInPage signInLabel="Đăng nhập" product="Bệnh viện A" subtitle="Dành cho bác sĩ của bệnh viện" message={state.kind === "signed-out" ? state.message : undefined}
     note={state.kind === "signed-out" && state.loginFailed ? <Button variant="secondary" onClick={signOut}>Đổi tài khoản</Button> : "Mật khẩu chỉ nhập trên trang Junctura."}
     onSignIn={signIn} onBack={() => setSignInPage(false)} />;
 }

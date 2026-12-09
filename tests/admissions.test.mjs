@@ -156,7 +156,7 @@ test("refuses mismatched workflow linkage instead of completing an unrelated pro
 
 const cancellation = { reason: "Người bệnh xin về" };
 const noteInput = admissionId => ({ admissionId, requestId: randomUUID(), reason: "Lý do khám", findings: "Kết quả khám",
-  diagnosis: { code: "", name: "Nhận định giả lập" }, plan: "Theo dõi" });
+  diagnosis: { name: "Nhận định giả lập" }, plan: "Theo dõi" });
 
 test("only a called admission can be completed, and completion is durable and idempotent", async () => {
   const f = fixture();

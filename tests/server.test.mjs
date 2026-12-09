@@ -4,12 +4,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:http";
 import test from "node:test";
 import { createApp } from "../server/app.mjs";
 import { createVerifier } from "../server/jwt.mjs";
 import { buildStaff } from "../server/staff.mjs";
-import { CLIENT, ISSUER, makeSigner } from "./helpers.mjs";
+import { CLIENT, ISSUER, makeSigner, requestHandler } from "./helpers.mjs";
 
 const accounts = { users: [
   { subject: "doctor-subject", username: "bacsi.benhvien", displayName: "Bác sĩ thử nghiệm", role: "physician", app: "junctura-hospital" },
@@ -23,18 +22,16 @@ async function fixture(t, options = {}) {
   writeFileSync(join(dir, "index.html"), "<html lang='vi'>Hospital shell</html>");
   const config = { issuer: ISSUER, webClientId: CLIENT, facility: "Bệnh viện thử nghiệm", staticDir: dir, clientSecret: "never-public", demoEnabled: options.demoEnabled };
   const verifier = options.verifier ?? createVerifier({ issuer: ISSUER, clientId: CLIENT, getJson: async () => ({ keys: [signer.jwk] }) });
-  const server = createServer(createApp({ config, staff: buildStaff(accounts), verifier, lookupReferral: options.lookupReferral, admissions: options.admissions, examinations: options.examinations, prescriptions: options.prescriptions, costs: options.costs, emergency: options.emergency, emergencyExample: options.emergencyExample, examples: options.examples, runAsUser: options.runAsUser }));
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  return { signer, request: (path, claims, init = {}) => fetch(base + path, {
+  const handler = createApp({ config, staff: buildStaff(accounts), verifier, lookupReferral: options.lookupReferral, admissions: options.admissions, examinations: options.examinations, prescriptions: options.prescriptions, costs: options.costs, emergency: options.emergency, emergencyExample: options.emergencyExample, examples: options.examples, runAsUser: options.runAsUser, intake: options.intake });
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return { signer, request: (path, claims, init = {}) => requestHandler(handler, path, {
     ...init, headers: { ...(claims === null ? {} : { Authorization: `Bearer ${signer.sign(claims)}` }), ...init.headers },
   }) };
 }
 test("public configuration contains only browser-safe fields", async t => {
   const { request } = await fixture(t);
   const response = await request("/api/config", null);
-  assert.deepEqual(await response.json(), { issuer: ISSUER, clientId: CLIENT, facility: "Bệnh viện thử nghiệm", product: "Hospital", provenance: null });
+  assert.deepEqual(await response.json(), { issuer: ISSUER, clientId: CLIENT, facility: "Bệnh viện thử nghiệm", product: "Bệnh viện A", provenance: null });
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
   assert.equal((await request("/health", null)).status, 200);

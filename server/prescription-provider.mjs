@@ -9,6 +9,7 @@ import {
   validateValue,
   checkContext,
 } from "@junctura/health-contracts";
+import { AdmissionError } from "./admissions.mjs";
 import { CostError } from "./costs.mjs";
 import { PrescriptionError } from "./prescriptions.mjs";
 const canonical = (v) =>
@@ -25,20 +26,30 @@ export function createPrescriptionHandler({
   prescriptions,
   appId,
   pharmacyAppId,
+  transferSummary,
+  transferConsumerAppId,
   costs,
   insuranceAppId,
 }) {
   const policies = new Map(
     [
-      [
+      ...(prescriptions?.verifyFhir ? [[
         "/capabilities/prescription-verify",
         {
           slug: "prescription-verify",
           consumer: pharmacyAppId,
           project: (subject, input) =>
-            prescriptions.verify(subject, input.prescriptionCode),
+            prescriptions.verifyFhir(subject, input),
         },
-      ],
+      ]] : []),
+      ...(prescriptions?.dispense ? [[
+        "/capabilities/prescription-dispensed",
+        { slug: "prescription-dispensed", consumer: pharmacyAppId, project: prescriptions.dispense },
+      ]] : []),
+      ...(transferSummary ? [[
+        "/capabilities/transfer-summary",
+        { slug: "transfer-summary", consumer: transferConsumerAppId, project: (subject, input) => transferSummary(subject, input.transferId) },
+      ]] : []),
       ...(costs
         ? [
             [
@@ -132,8 +143,9 @@ export function createPrescriptionHandler({
         throw Error("invalid output");
       return send(200, { output });
     } catch (e) {
+      if (e.status === 404 && (e instanceof PrescriptionError || e instanceof AdmissionError)) return send(404, { error: "not_found" });
       return send(
-        e instanceof PrescriptionError || e instanceof CostError
+        e instanceof PrescriptionError || e instanceof CostError || e instanceof AdmissionError
           ? e.status
           : 503,
         {
@@ -148,6 +160,7 @@ export function startPrescriptionProvider(
   junctura,
   prescriptions,
   costs,
+  transferSummary,
 ) {
   if (!config.provider) return null;
   const server = createServer(
@@ -160,6 +173,8 @@ export function startPrescriptionProvider(
       prescriptions,
       appId: config.appId,
       pharmacyAppId: config.pharmacyAppId,
+      transferSummary,
+      transferConsumerAppId: config.transferConsumerAppId,
       costs,
       insuranceAppId: config.insuranceAppId,
     }),

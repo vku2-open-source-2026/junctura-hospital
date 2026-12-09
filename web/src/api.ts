@@ -23,9 +23,9 @@ export async function getMe(settings: OidcSettings): Promise<Me> {
 export interface Referral {
   referralId: string; issuedAt: string; fromFacility: string; toFacility: string;
   urgency: "routine" | "urgent" | "emergency"; reason: string;
-  provisionalDiagnosis: { code: string; name: string }; treatmentGiven: string;
+  provisionalDiagnosis: { name: string }; treatmentGiven: string;
 }
-export interface ReferralResult { patientSubject: string; referralId: string; executionId: string; receivedAt: string; referral: Referral }
+export interface ReferralResult { patientSubject: string; referralId: string; executionId: string; receivedAt: string; referral: Referral; bundle?: unknown; allergies?: {entry: {resource: {resourceType:string; code?: {text?:string; coding?: {code:string}[]}}}[]} }
 async function readJson(response: Response): Promise<Record<string, unknown> | null> {
   try {
     const parsed = await response.json();
@@ -66,6 +66,12 @@ async function hospitalRequest<T>(settings: OidcSettings, path: string, body?: u
   if (!value) throw new ApiError(502, "invalid_response");
   return value as unknown as T;
 }
+export interface IntakeLoad { waiting: number; threshold: number; overloaded: boolean }
+export const getIntakeLoad = (settings: OidcSettings, signal?: AbortSignal) =>
+  hospitalRequest<IntakeLoad>(settings, "/api/intake/load", undefined, signal);
+export const decideReferral = (settings: OidcSettings, input: {
+  patientSubject: string; referralId: string; decision: "tra-lai" | "chuyen-vien"; reason: string; destination?: string;
+}, signal: AbortSignal) => hospitalRequest<{transferId?: string}>(settings, "/api/intake/decision", input, signal);
 export const listAdmissions = (settings: OidcSettings, signal?: AbortSignal) => hospitalRequest<{items: Admission[]; atCapacity: boolean; limit: number}>(settings, "/api/admissions", undefined, signal);
 export const confirmAdmission = (settings: OidcSettings, input: IdentityInput & {patientSubject: string; referralId: string}, signal?: AbortSignal) => hospitalRequest<{admission: Admission; created: boolean}>(settings, "/api/admissions", input, signal);
 export const callAdmission = (settings: OidcSettings, id: string) => hospitalRequest<{admission: Admission}>(settings, `/api/admissions/${encodeURIComponent(id)}/call`, {});
@@ -81,7 +87,7 @@ export interface PrevisitSummary {
   recentEncounters: {date:string;reason:string;diagnosis:{code:string;name:string}}[]; updatedAt:string;
 }
 export interface SummaryResult { admissionId:string;patientSubject:string;executionId:string;receivedAt:string;source:string;summary:PrevisitSummary }
-export interface NoteInput { admissionId:string;requestId:string;reason:string;findings:string;diagnosis:{code:string;name:string};plan:string }
+export interface NoteInput { admissionId:string;requestId:string;reason:string;findings:string;diagnosis:{name:string};plan:string }
 export interface ExamNote extends NoteInput {id:string;createdAt:string;createdBy:{subject:string;displayName:string}}
 export interface ExaminationResult {admission:Admission;notes:ExamNote[];atCapacity:boolean}
 export const openExamination=(settings:OidcSettings,admissionId:string,signal?:AbortSignal)=>hospitalRequest<ExaminationResult>(settings,"/api/examinations/open",{admissionId},signal);
@@ -89,7 +95,7 @@ export const getPrevisit=(settings:OidcSettings,admissionId:string,signal?:Abort
 export const saveExamNote=(settings:OidcSettings,input:NoteInput,signal?:AbortSignal)=>hospitalRequest<{note:ExamNote;created:boolean}>(settings,"/api/examinations/notes",input,signal);
 
 export interface RxItem {name:string;strength:string;quantity:number;instructions:string}
-export interface Prescription {id:string;requestId:string;admissionId:string;noteId:string;patientSubject:string;patientName:string;birthYear:number|null;sex:string;prescriptionCode:string;issuedAt:string;expiresAt:string;items:RxItem[];createdBy:{subject:string;displayName:string};dispensed:boolean;expired:boolean}
+export interface Prescription {id:string;requestId:string;admissionId:string;noteId:string;patientSubject:string;patientName:string;birthYear:number|null;sex:string;prescriptionCode:string;medicationRequestId?:string;hospitalId?:string;issuedAt:string;expiresAt:string;items:RxItem[];createdBy:{subject:string;displayName:string};dispensed:boolean;expired:boolean}
 export interface RxDraft {admissionId:string;noteId:string;items:RxItem[];validDays:number}
 export interface RxIssue extends RxDraft {requestId:string;reviewConfirmed:boolean;overrideReason:string}
 export interface RxCheck {patientSubject:string;source:string;executionId:string;checkedAt:string;allergy:Pick<PrevisitSummary,"allergyState"|"allergies"|"updatedAt">;conflicts:{medicine:string;allergen:string;severity:string}[];stale:boolean;reviewRequired:boolean}

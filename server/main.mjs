@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { createCoreAccess } from "./core.mjs";
+import { createIntake } from "./intake.mjs";
+import { HOSPITAL_A } from "./fhir.mjs";
 import { createCosts } from "./costs.mjs";
 import { createEmergency } from "./emergency.mjs";
 import { createPrescriptions, loadPrescriptionCatalog } from "./prescriptions.mjs";
@@ -35,21 +37,24 @@ try {
   // Capability lookups run on the enrolled backend in the app-wide scope, under the
   // consent the patient gave to Hospital; records stay on the physician's delegated bearer.
   const capabilities = core.service ?? junctura;
-  const lookupReferral = createReferralLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId });
-  const admissions = createAdmissions({ junctura, appId: config.appId, facility: config.facility, lookupReferral });
+  const lookupAllergies = createAllergyLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId });
+  const lookupReferral = createReferralLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId, lookupAllergies });
+  const intake = junctura && createIntake({ junctura, appId: config.appId, lookupReferral, threshold: config.loadThreshold });
+  const admissions = createAdmissions({ junctura, appId: config.appId, facility: config.facility, lookupReferral, intake });
   const examinations = createExaminations({ junctura, admissions, lookupSummary: createPrevisitLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId }) });
-  const prescriptions = createPrescriptions({ junctura, examinations, catalog: await loadPrescriptionCatalog(config.healthDir), lookupAllergies: createAllergyLookup({ junctura: capabilities, providerAppId: config.referralProviderAppId }) });
+  const prescriptions = createPrescriptions({ junctura, examinations, catalog: loadPrescriptionCatalog(), lookupAllergies, hospitalId: HOSPITAL_A });
   const emergency = createEmergency({junctura,appId:config.appId,providerAppId:config.referralProviderAppId,lookups:{"pre-visit-summary":createPrevisitLookup({junctura:capabilities,providerAppId:config.referralProviderAppId}),"allergy-list":createAllergyLookup({junctura:capabilities,providerAppId:config.referralProviderAppId})}});
   const emergencyExample = config.demoEnabled ? emergencyDemo(config.healthDir,subjects) : undefined;
   const costs = createCosts({junctura,examinations});
   // Ticket redemption stays app-wide. Record verification can use the unit token.
   const provider = startPrescriptionProvider(config, core.service, {
-    verify: (...args) => core.runAsProvider(() => prescriptions.verify(...args)),
+    verifyFhir: (...args) => core.runAsProvider(() => prescriptions.verifyFhir(...args)),
+    dispense: (...args) => core.runAsProvider(() => prescriptions.dispense(...args)),
   }, {
     verify: (...args) => core.runAsProvider(() => costs.verify(...args)),
-  });
+  }, intake && ((...args) => core.runAsProvider(() => intake.summary(...args))));
   provider?.on("error", error => { console.error(`Provider failed (${error.code ?? "provider_error"}).`); server.close(); process.exitCode = 1; });
-  const server = createServer(createApp({ config, staff, verifier, lookupReferral, admissions, examinations, prescriptions, costs, emergency, emergencyExample, examples, runAsUser: core.runAsUser }));
+  const server = createServer(createApp({ config, staff, verifier, lookupReferral, intake, admissions, examinations, prescriptions, costs, emergency, emergencyExample, examples, runAsUser: core.runAsUser }));
   server.on("error", error => { console.error(`Hospital could not start (${error.code ?? "server_error"}).`); process.exitCode = 1; });
   server.listen(config.port, config.host, () => console.log(`Junctura Hospital listening on http://${config.host}:${server.address().port}`));
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { provider?.close(); server.close(() => process.exit(0)); });

@@ -6,6 +6,8 @@ import {
   getContract,
   validateValue,
 } from "@junctura/health-contracts";
+import { readBundle } from "@junctura/health-contracts/fhir";
+import { entriesFor, ref } from "./fhir.mjs";
 import { isCoreError } from "./core.mjs";
 export class ExaminationError extends Error {
   constructor(status, code) {
@@ -127,14 +129,21 @@ export function createPrevisitLookup({
         throw new ExaminationError(504, "summary_timeout");
       if (result.state !== "succeeded")
         throw new ExaminationError(502, "summary_provider_failed");
-      if (!(slug === "allergy-list" ? validAllergies(result.output) : validSummary(result.output)))
-        throw new ExaminationError(502, "invalid_summary");
-      return {
-        patientSubject,
-        executionId: execution.executionId,
-        receivedAt: now().toISOString(),
-        summary: result.output,
-      };
+      const receivedAt = now().toISOString();
+      if (slug !== "allergy-list") {
+        if (!validSummary(result.output)) throw new ExaminationError(502, "invalid_summary");
+        return { patientSubject, executionId: execution.executionId, receivedAt, summary: result.output };
+      }
+      if (!validAllergies(result.output)) throw new ExaminationError(502, "invalid_summary");
+      const bundle = readBundle(result.output, slug);
+      const allergies = entriesFor(bundle, "AllergyIntolerance").map(item => ({
+        substance: item.code?.text ?? "Chưa rõ",
+        severity: item.reaction?.find(reaction => reaction.severity === "severe")?.severity
+          ?? item.reaction?.find(reaction => reaction.severity === "moderate")?.severity ?? "mild",
+        reaction: item.reaction?.flatMap(reaction => reaction.manifestation.map(symptom => symptom.text)).filter(Boolean).join(", ") ?? "",
+      }));
+      return { patientSubject, executionId: execution.executionId, receivedAt, bundle,
+        summary: { allergies, allergyState: allergies.length ? "recorded" : "not-recorded", updatedAt: receivedAt } };
     } catch (error) {
       if (requiresConsent(error.code))
         throw new ExaminationError(403, "treatment_consent_required");
@@ -150,10 +159,10 @@ export function createPrevisitLookup({
 }
 
 export function validAllergies(output) {
- return !validateValue(getContract("allergy-list").outputSchema,output).length &&
- Number.isFinite(Date.parse(output.updatedAt)) && dateOnly(output.updatedAt.slice(0,10)) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(output.updatedAt) &&
- ["recorded","none-known","not-recorded"].includes(output.allergyState) &&
- (output.allergyState==="recorded" ? output.allergies.length>0 : output.allergies.length===0) &&
- output.allergies.every(item=>item.substance.trim() && ["mild","moderate","severe"].includes(item.severity));
+  if (validateValue(getContract("allergy-list").outputSchema, output).length) return false;
+  const [patient] = entriesFor(output, "Patient");
+  return entriesFor(output, "AllergyIntolerance").every(item =>
+    item.patient.reference === ref("Patient", patient.id).reference);
+
 }
 export const createAllergyLookup = options => createPrevisitLookup({...options,slug:"allergy-list"});

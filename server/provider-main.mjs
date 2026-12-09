@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { createIntake } from "./intake.mjs";
+import { HOSPITAL_A } from "./fhir.mjs";
 import { createCosts } from "./costs.mjs";
 import { createJuncturaClient } from "@junctura/server-client";
 import { loadConfig } from "./config.mjs";
@@ -15,9 +17,11 @@ try {
   const sdk = createJuncturaClient({ ...c.junctura, timeoutMs: 1500 });
   const service = createPrescriptions({
     junctura: sdk,
-    catalog: await loadPrescriptionCatalog(c.healthDir),
+    catalog: loadPrescriptionCatalog(),
+    hospitalId: HOSPITAL_A,
   });
-  const server = startPrescriptionProvider(c, sdk, service, createCosts({junctura:sdk}));
+  const intake = createIntake({ junctura: sdk, appId: c.appId });
+  const server = startPrescriptionProvider(c, sdk, service, createCosts({ junctura: sdk }), intake.summary);
   server.on("error", () => {
     console.error("Hospital provider failed to listen");
     process.exitCode = 1;

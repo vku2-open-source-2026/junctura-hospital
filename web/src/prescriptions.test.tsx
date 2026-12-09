@@ -47,7 +47,7 @@ const value: RxWorkspace = {
       requestId: "request",
       reason: "Test",
       findings: "Test",
-      diagnosis: { code: "", name: "Kiểm thử" },
+      diagnosis: { name: "Kiểm thử" },
       plan: "Test",
       createdAt: "2026-11-18T08:00:00Z",
       createdBy: { subject: "doctor", displayName: "Bác sĩ" },

@@ -254,7 +254,7 @@ it("date-only history never invents a visit time and identity differences are ex
             {
               date: "2026-11-09",
               reason: "Lần khám giả lập",
-              diagnosis: { code: "", name: "Nhận định giả lập" },
+              diagnosis: { name: "Nhận định giả lập" },
             },
           ],
         },
