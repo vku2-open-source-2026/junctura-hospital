@@ -362,12 +362,7 @@ function ExamPatient({
                       {[
                         ["Lý do khám", note.reason],
                         ["Khám và ghi nhận", note.findings],
-                        [
-                          "Chẩn đoán",
-                          [note.diagnosis.code, note.diagnosis.name]
-                            .filter(Boolean)
-                            .join(" · "),
-                        ],
+                        ["Chẩn đoán", note.diagnosis.name],
                         ["Xử trí / kế hoạch", note.plan],
                       ].map(([label, text]) => (
                         <div key={label}>
@@ -484,7 +479,7 @@ export function SummaryDetails({
                 <p className="text-sm text-muted">{formatDate(item.date)}</p>
                 <p>{item.reason}</p>
                 <p>
-                  {item.diagnosis.code} · {item.diagnosis.name}
+                  {item.diagnosis.name}
                 </p>
               </li>
             ))}
@@ -505,7 +500,6 @@ function NoteForm({
 }) {
   const [reason, setReason] = useState("");
   const [findings, setFindings] = useState("");
-  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [plan, setPlan] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -522,7 +516,6 @@ function NoteForm({
     setUncertain(false);
     setReason("");
     setFindings("");
-    setCode("");
     setName("");
     setPlan("");
     setConfirmed(false);
@@ -539,7 +532,7 @@ function NoteForm({
       requestId: crypto.randomUUID(),
       reason,
       findings,
-      diagnosis: { code, name },
+      diagnosis: { name },
       plan,
     };
     const controller = new AbortController();
@@ -614,23 +607,14 @@ function NoteForm({
           disabled={locked}
           onChange={(event) => setFindings(event.target.value)}
         />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Mã ICD-10 (nếu đã đối chiếu)"
-            maxLength={16}
-            value={code}
-            disabled={locked}
-            onChange={(event) => setCode(event.target.value)}
-          />
-          <TextField
-            label="Chẩn đoán / nhận định của bác sĩ"
-            required
-            maxLength={160}
-            value={name}
-            disabled={locked}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
+        <TextField
+          label="Chẩn đoán / nhận định của bác sĩ"
+          required
+          maxLength={160}
+          value={name}
+          disabled={locked}
+          onChange={(event) => setName(event.target.value)}
+        />
         <TextAreaField
           label="Xử trí / kế hoạch"
           required

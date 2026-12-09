@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
+import { buildEncounter, buildPatient, readBundle, readEncounter, readPatient } from "@junctura/health-contracts/fhir";
+import { HOSPITAL_A, HL7, entriesFor, ref } from "./fhir.mjs";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isCoreError } from "./core.mjs";
@@ -27,12 +29,19 @@ export function validateAdmission(body, year = new Date().getFullYear()) {
       !["male", "female", "unknown"].includes(body.sex) || (body.birthYear !== null && (!Number.isInteger(body.birthYear) || body.birthYear < 1900 || body.birthYear > year))) throw new AdmissionError(400, "invalid_admission");
   return { ...input, patientName: name, birthYear: body.birthYear, sex: body.sex };
 }
+function identity(data) {
+  const patient = data.fhir?.patient;
+  return patient ? {
+    patientName: patient.name?.[0]?.text, birthYear: patient.birthDate ? Number(patient.birthDate.slice(0, 4)) : null,
+    sex: patient.gender,
+  } : { patientName: data.patientName, birthYear: data.birthYear, sex: data.sex };
+}
 function validCancellationReason(reason) {
   if (typeof reason !== "string" || !reason.isWellFormed() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(reason)) return false;
   const length = [...reason].length;
   return length >= 5 && length <= 200;
 }
-export function createAdmissions({ junctura, appId, facility, lookupReferral }) {
+export function createAdmissions({ junctura, appId, facility, lookupReferral, intake }) {
   // Explicitly one Hospital writer process in this bounded demo. Core owns durable records and workflow reservations.
   let tail = Promise.resolve();
   const serial = fn => { const result = tail.then(fn); tail = result.catch(() => {}); return result; };
@@ -47,10 +56,18 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
     const d = row?.data;
     if (!uuid.test(row?.id ?? "") || d?.kind !== KIND || !uuid.test(d.operationId ?? "") || typeof d.workflowId !== "string" ||
         typeof d.definitionId !== "string" || !["routine", "urgent", "emergency"].includes(d.urgency) ||
-        typeof d.patientName !== "string" || !uuid.test(d.patientSubject ?? "") || typeof d.referralId !== "string" ||
+        typeof identity(d).patientName !== "string" || !uuid.test(d.patientSubject ?? "") || typeof d.referralId !== "string" ||
         d.operationId !== admissionKey(appId, d.patientSubject, d.referralId)) throw new AdmissionError(502, "invalid_admission_record");
     if (d.outcome !== undefined && !(d.outcome?.status === "done" ||
         (d.outcome?.status === "cancelled" && validCancellationReason(d.outcome.reason)))) throw new AdmissionError(502, "invalid_admission_record");
+    if (d.fhir) {
+      try {
+        readPatient(d.fhir.patient);
+        readEncounter(d.fhir.encounter);
+        readBundle(d.fhir.referral, "referral-summary");
+        readBundle(d.fhir.allergies, "allergy-list");
+      } catch { throw new AdmissionError(502, "invalid_admission_record"); }
+    }
     return row;
   }
   async function records() {
@@ -79,9 +96,9 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
   async function view(row) {
     checked(row);
     const d = row.data;
-    const status = d.outcome?.status ?? { running: "waiting", completed: "called", cancelled: "cancelled" }[(await readExecution(row)).status];
-    return { id: row.id, patientSubject: d.patientSubject, patientName: d.patientName, birthYear: d.birthYear, sex: d.sex,
-      referralId: d.referralId, fromFacility: d.fromFacility, toFacility: d.toFacility, urgency: d.urgency, admittedAt: row.created_at,
+    const status = d.referralTask && !d.referralAccepted ? "unavailable" : d.outcome?.status ?? { running: "waiting", completed: "called", cancelled: "cancelled" }[(await readExecution(row)).status];
+    return { id: row.id, patientSubject: d.patientSubject, ...identity(d),
+      referralId: d.referralId, ...(d.fhir ? { fhirPatientId: d.fhir.patient.id } : {}), fromFacility: d.fromFacility, toFacility: d.toFacility, urgency: d.urgency, admittedAt: row.created_at,
       status, ...(d.outcome?.status === "cancelled" ? { cancellationReason: d.outcome.reason } : {}) };
   }
   const recordPath = id => `/v2/data/${COLLECTION}/${id}`;
@@ -92,6 +109,27 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
       return { row: checked(await response.json()), etag: response.headers?.get("etag") };
     }
     catch (error) { if (error.status === 404) throw new AdmissionError(404, "admission_not_found"); throw error; }
+  }
+  async function updateAdmission(id, project) {
+    const { row, etag } = await ownRecord(id);
+    const data = project(row.data);
+    if (!data) return row;
+    if (!etag || !/^"[^"]+"$/.test(etag)) throw new AdmissionError(503, "admissions_unavailable");
+    try {
+      return checked(await (await junctura.request(recordPath(id), {
+        method: "PATCH", ifMatch: etag, json: { data },
+      })).json());
+    } catch (error) {
+      if (isCoreError(error) && ![412, 428].includes(error.status) && error.status < 500) throw error;
+      const { row: fresh } = await ownRecord(id);
+      if (!project(fresh.data)) return fresh;
+      throw new AdmissionError(503, "admission_status_pending");
+    }
+  }
+  async function receive(row) {
+    if (!row.data.referralTask || row.data.referralAccepted) return row;
+    await intake.accept(row.data.referralTask);
+    return updateAdmission(row.id, data => data.referralAccepted ? null : { ...data, referralAccepted: true });
   }
   async function transition(id, status, actor, reason) {
     const { row, etag } = await ownRecord(id);
@@ -109,9 +147,15 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
     }
     const outcome = { status, changedAt: new Date().toISOString(), changedBy: { subject: actor.subject, displayName: actor.displayName },
       ...(status === "cancelled" ? { reason } : {}) };
+    const fhir = row.data.fhir;
+    const data = { ...row.data, outcome };
+    if (fhir) data.fhir = { ...fhir, encounter: buildEncounter({
+      ...fhir.encounter, status: status === "done" ? "finished" : "cancelled",
+      period: { ...fhir.encounter.period, end: outcome.changedAt },
+    }) };
     try {
       const updated = await (await junctura.request(recordPath(id), {
-        method: "PATCH", ifMatch: etag, json: { data: { ...row.data, outcome } },
+        method: "PATCH", ifMatch: etag, json: { data },
       })).json();
       return { admission: await view(updated) };
     } catch (error) {
@@ -142,20 +186,36 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
       const key = admissionKey(appId, input.patientSubject, input.referralId);
       const listing = await records();
       const prior = listing.rows.find(row => row.data.operationId === key);
-      if (prior) return { admission: await view(prior), created: false };
+      if (prior) return { admission: await view(await receive(prior)), created: false };
       if (listing.atCapacity) throw new AdmissionError(409, "admission_capacity_reached");
       const result = await lookupReferral({ patientSubject: input.patientSubject, referralId: input.referralId }, signal);
-      if (result.referral.toFacility.normalize("NFC").trim() !== facility.normalize("NFC").trim()) throw new AdmissionError(409, "wrong_destination");
+      if (result.referral.toFacility.normalize("NFC").trim() !== (result.bundle ? HOSPITAL_A : facility.normalize("NFC").trim())) throw new AdmissionError(409, "wrong_destination");
       signal?.throwIfAborted();
+      const referralTask = intake ? await intake.receiveTask(result) : undefined;
+      let fhir;
+      if (result.bundle) {
+        const [sourcePatient] = entriesFor(result.bundle, "Patient");
+        const patient = buildPatient({
+          id: sourcePatient.id, name: [{ text: input.patientName }], gender: input.sex,
+          ...(input.birthYear ? { birthDate: String(input.birthYear) } : {}),
+        });
+        const encounter = buildEncounter({
+          id: key, class: { system: HL7 + "v3-ActCode", code: "AMB" }, status: "arrived",
+          subject: ref("Patient", patient.id), serviceProvider: ref("Organization", HOSPITAL_A),
+          period: { start: result.receivedAt },
+        });
+        fhir = { patient, encounter, referral: readBundle(result.bundle, "referral-summary"),
+          allergies: readBundle(result.allergies, "allergy-list") };
+      }
       const definitions = await junctura.workflowDefinitions();
       const matches = definitions.items?.filter(item => item.key === WORKFLOW_KEY) ?? [];
       if (matches.length !== 1) throw new AdmissionError(503, "admission_workflow_missing");
       const definitionId = matches[0].id;
       const flow = await junctura.startWorkflow(definitionId, { admissionKey: key }, key);
       if (typeof flow.id !== "string" || flow.definitionId !== definitionId) throw new AdmissionError(502, "invalid_admission_workflow");
-      const data = { kind: KIND, operationId: key, ...input, urgency: result.referral.urgency,
+      const data = { kind: KIND, operationId: key, ...(fhir ? { patientSubject: input.patientSubject, referralId: input.referralId } : input), urgency: result.referral.urgency,
         fromFacility: result.referral.fromFacility, toFacility: result.referral.toFacility,
-        workflowId: flow.id, definitionId, createdBy: { subject: actor.subject, displayName: actor.displayName } };
+        workflowId: flow.id, definitionId, ...(referralTask ? { referralTask } : {}), ...(fhir ? { fhir } : {}), createdBy: { subject: actor.subject, displayName: actor.displayName } };
       let row;
       try { row = await junctura.createRecord(COLLECTION, data, key); }
       catch (error) {
@@ -164,10 +224,10 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
         row = (await records()).rows.find(item => item.data.operationId === key);
         if (!row) throw new AdmissionError(503, "admission_pending");
       }
-      return { admission: await view(row), created: true };
+      return { admission: await view(await receive(row)), created: true };
     })),
     call: id => serial(() => guard(async () => {
-      const { row } = await ownRecord(id); const current = await view(row);
+      const { row } = await ownRecord(id); let current = await view(row);
       if (current.status === "cancelled") throw new AdmissionError(409, "admission_cancelled");
       if (current.status === "waiting") {
         const taskId = await waitingTask(row.data.workflowId);
@@ -180,7 +240,14 @@ export function createAdmissions({ junctura, appId, facility, lookupReferral }) 
           if ((await readExecution(row)).status !== "running") break;
           await delay(250);
         }
-        return { admission: await view((await ownRecord(id)).row) };
+        current = await view((await ownRecord(id)).row);
+      }
+      if (current.status === "called" && row.data.fhir) {
+        const active = await updateAdmission(id, data => {
+          if (data.fhir.encounter.status !== "arrived" || data.outcome) return null;
+          return { ...data, fhir: { ...data.fhir, encounter: buildEncounter({ ...data.fhir.encounter, status: "in-progress" }) } };
+        });
+        current = await view(active);
       }
       return { admission: current };
     })),

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Junctura Contributors
 // SPDX-License-Identifier: Apache-2.0
 import { createSign, generateKeyPairSync } from "node:crypto";
+import { Readable, Writable } from "node:stream";
 export const ISSUER = "https://id.example.test/identity/realms/junctura";
 export const CLIENT = "health-hospital-web";
 export function makeSigner(kid = "k1") {
@@ -14,4 +15,20 @@ export function makeSigner(kid = "k1") {
     return `${input}.${createSign("RSA-SHA256").update(input).sign(key).toString("base64url")}`;
   };
   return { jwk, sign, privateKey };
+}
+
+// Exercise the HTTP handler with streams so these tests do not require a listening socket.
+export function requestHandler(handler, url, init = {}) {
+  const req = Object.assign(Readable.from(init.body === undefined ? [] : [Buffer.from(init.body)]), {
+    url, method: init.method ?? "GET", headers: Object.fromEntries(new Headers(init.headers)),
+  });
+  return new Promise((resolve, reject) => {
+    let status, headers;
+    const chunks = [];
+    const res = new Writable({ write(chunk, _encoding, callback) { chunks.push(chunk); callback(); } });
+    res.writeHead = (code, values) => { status = code; headers = values; };
+    res.once("finish", () => resolve(new Response(chunks.length ? Buffer.concat(chunks) : null, { status, headers })));
+    res.once("error", reject);
+    Promise.resolve(handler(req, res)).catch(reject);
+  });
 }

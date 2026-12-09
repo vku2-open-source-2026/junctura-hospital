@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from "node:crypto";
 import { buildManifest, getContract, validateValue } from "@junctura/health-contracts";
+import { readBundle } from "@junctura/health-contracts/fhir";
+import { entriesFor, patientRef, ref, resources } from "./fhir.mjs";
 import { isCoreError } from "./core.mjs";
 
 const contract = getContract("referral-summary");
@@ -20,7 +22,7 @@ export function validateLookup(body) {
       validateValue(contract.inputSchema, { referralId }).length) throw new ReferralError(400, "invalid_lookup");
   return { patientSubject, referralId };
 }
-export function createReferralLookup({ junctura, providerAppId, now = () => new Date() }) {
+export function createReferralLookup({ junctura, providerAppId, lookupAllergies, now = () => new Date() }) {
   return async (body, signal) => {
     const { patientSubject, referralId } = validateLookup(body);
     if (!junctura || !uuid.test(providerAppId ?? "")) throw new ReferralError(503, "referrals_not_configured");
@@ -60,12 +62,36 @@ export function createReferralLookup({ junctura, providerAppId, now = () => new 
         if (result.state === "auth_required") throw new ReferralError(503, "core_unavailable");
         throw new ReferralError(502, "referral_provider_failed");
       }
-      const output = result.output;
-      if (validateValue(contract.outputSchema, output).length || output.referralId !== referralId ||
-          !Number.isFinite(Date.parse(output.issuedAt)) || !["routine", "urgent", "emergency"].includes(output.urgency)) {
+      let bundle;
+      try { bundle = readBundle(result.output, "referral-summary"); }
+      catch { throw new ReferralError(502, "invalid_referral_output"); }
+      const [request] = entriesFor(bundle, "ServiceRequest");
+      const [patient] = entriesFor(bundle, "Patient");
+      const [encounter] = entriesFor(bundle, "Encounter");
+      const [condition] = entriesFor(bundle, "Condition");
+      const subjectReference = ref("Patient", patient.id).reference;
+      if (request.id !== referralId || resources(bundle).some(item =>
+        item.resourceType !== "Patient" && patientRef(item) !== subjectReference)) {
         throw new ReferralError(502, "invalid_referral_output");
       }
-      return { patientSubject, referralId, executionId: execution.executionId, receivedAt: now().toISOString(), referral: output };
+      const allergy = await lookupAllergies?.(patientSubject, signal).catch(error => {
+        throw new ReferralError(error.status ?? 502,
+          error.code === "treatment_consent_required" ? "subject_consent_required" : "referral_allergies_unavailable");
+      });
+      if (allergy && entriesFor(allergy.bundle, "Patient")[0].id !== patient.id)
+        throw new ReferralError(502, "invalid_referral_output");
+      const receivedAt = now().toISOString();
+      return { patientSubject, referralId, executionId: execution.executionId, receivedAt, bundle, allergies: allergy?.bundle,
+        referral: {
+          referralId, issuedAt: encounter.period?.start ?? receivedAt,
+          fromFacility: request.requester?.reference?.replace(/^Organization\//, "") ?? "",
+          toFacility: request.performer?.[0]?.reference?.replace(/^Organization\//, "") ?? "",
+          urgency: ["stat", "asap"].includes(request.priority) ? "emergency" : request.priority ?? "routine",
+          reason: request.reasonCode?.map(item => item.text).filter(Boolean).join(", ") ?? "",
+          provisionalDiagnosis: { name: condition.code?.text ?? "" },
+          treatmentGiven: "",
+        },
+      };
     } catch (error) {
       if (error instanceof ReferralError || isCoreError(error)) throw error;
       if (error.code === "subject_consent_required") throw new ReferralError(403, "subject_consent_required");

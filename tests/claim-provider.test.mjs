@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServer } from "node:http";
+import { requestHandler } from "./helpers.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { buildManifest } from "@junctura/health-contracts";
 import { createPrescriptionHandler } from "../server/prescription-provider.mjs";
@@ -34,11 +34,10 @@ const context = {
   invocationId,
   capability,
 };
-async function fixture(t, options = {}) {
+async function fixture(_t, options = {}) {
   const calls = [],
     state = { active: true, context: structuredClone(context), ...options };
-  const server = createServer(
-    createPrescriptionHandler({
+  const handler = createPrescriptionHandler({
       appId,
       insuranceAppId,
       junctura: {
@@ -53,10 +52,7 @@ async function fixture(t, options = {}) {
           return { matches: true, checkedAt: "2026-11-18T08:00:00.000Z" };
         },
       },
-    }),
-  );
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => new Promise((r) => server.close(r)));
+    });
   return {
     calls,
     state,
@@ -64,8 +60,7 @@ async function fixture(t, options = {}) {
       body = { invocationId, input: { claimId: "HS-TEST", amountVnd: 250000 } },
       headers = {},
     ) =>
-      fetch(
-        `http://127.0.0.1:${server.address().port}/capabilities/claim-verify`,
+      requestHandler(handler, "/capabilities/claim-verify",
         {
           method: "POST",
           headers: {

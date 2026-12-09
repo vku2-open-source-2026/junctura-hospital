@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServer } from "node:http";
+import { requestHandler } from "./helpers.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { buildManifest } from "@junctura/health-contracts";
 import { createPrescriptionHandler } from "../server/prescription-provider.mjs";
+import { readFileSync } from "node:fs";
+const example = JSON.parse(readFileSync(new URL("../node_modules/@junctura/health-contracts/examples/prescription-verify.json", import.meta.url)));
 const appId = "11111111-1111-4111-8111-111111111111",
   pharmacyAppId = "22222222-2222-4222-8222-222222222222",
   subject = "33333333-3333-4333-8333-333333333333",
@@ -34,11 +36,10 @@ const context = {
   invocationId,
   capability,
 };
-async function fixture(t, options = {}) {
+async function fixture(_t, options = {}) {
   const calls = [],
     state = { active: true, context: structuredClone(context), ...options };
-  const server = createServer(
-    createPrescriptionHandler({
+  const handler = createPrescriptionHandler({
       appId,
       pharmacyAppId,
       junctura: {
@@ -48,30 +49,20 @@ async function fixture(t, options = {}) {
         },
       },
       prescriptions: {
-        verify: async (...args) => {
+        verifyFhir: async (...args) => {
           calls.push(["verify", ...args]);
-          return {
-            valid: false,
-            issuedAt: "1970-01-01T00:00:00.000Z",
-            expiresAt: "1970-01-01T00:00:00.000Z",
-            items: [],
-            dispensed: false,
-          };
+          return example.output;
         },
       },
-    }),
-  );
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => new Promise((r) => server.close(r)));
+    });
   return {
     calls,
     state,
     post: (
-      body = { invocationId, input: { prescriptionCode: "DT-TEST" } },
+      body = { invocationId, input: example.input },
       headers = {},
     ) =>
-      fetch(
-        `http://127.0.0.1:${server.address().port}/capabilities/prescription-verify`,
+      requestHandler(handler, "/capabilities/prescription-verify",
         {
           method: "POST",
           headers: {
@@ -89,9 +80,9 @@ test("provider only reads after SDK ticket redemption and returns the Health out
   const response = await f.post();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(f.calls[1], ["verify", subject, "DT-TEST"]);
+  assert.deepEqual(f.calls[1], ["verify", subject, example.input]);
   assert.deepEqual(Object.keys(await response.json()), ["output"]);
-  assert.deepEqual(f.calls[0][1].input, { prescriptionCode: "DT-TEST" });
+  assert.deepEqual(f.calls[0][1].input, example.input);
 });
 test("inactive or replayed tickets cannot read prescriptions", async (t) => {
   const f = await fixture(t, { active: false });
@@ -128,7 +119,7 @@ test("malformed or oversized payloads fail before spending a ticket", async (t) 
     "{",
     null,
     [],
-    { invocationId, input: { prescriptionCode: "DT", diagnosis: "injected" } },
+    { invocationId, input: { ...example.input, diagnosis: "injected" } },
   ])
     assert.equal((await f.post(body)).status, 400);
   assert.equal((await f.post("x".repeat(4097))).status, 413);

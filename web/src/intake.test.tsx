@@ -3,21 +3,25 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ApiError, lookupReferral, type ReferralResult } from "./api";
+import { ApiError, decideReferral, getIntakeLoad, lookupReferral, type ReferralResult } from "./api";
 import { Intake } from "./Intake";
-vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), lookupReferral: vi.fn() }));
+vi.mock("./api", async original => ({ ...await original<typeof import("./api")>(), lookupReferral: vi.fn(), getIntakeLoad: vi.fn(), decideReferral: vi.fn() }));
 const subject = "22222222-2222-4222-8222-222222222222";
 const other = "44444444-4444-4444-8444-444444444444";
 const result: ReferralResult = { patientSubject: subject, referralId: "CT-TEST", executionId: "execution", receivedAt: "2026-11-01T10:00:00.000Z", referral: {
   referralId: "CT-TEST", issuedAt: "2026-11-01T09:30:00.000Z", fromFacility: "Trạm giả lập", toFacility: "Bệnh viện giả lập", urgency: "urgent",
-  reason: "Lý do chuyển giả lập", provisionalDiagnosis: { code: "", name: "Chưa rõ" }, treatmentGiven: "Xử trí giả lập",
+  reason: "Lý do chuyển giả lập", provisionalDiagnosis: { name: "Chưa rõ" }, treatmentGiven: "Xử trí giả lập",
 } };
 const settings = { issuer: "https://id.example.test", clientId: "health-hospital-web" };
 const fill = () => {
   fireEvent.change(screen.getByLabelText(/Mã định danh/), { target: { value: subject } });
   fireEvent.change(screen.getByLabelText(/Mã phiếu chuyển tuyến/), { target: { value: "CT-TEST" } });
 };
-beforeEach(() => { vi.mocked(lookupReferral).mockReset(); });
+beforeEach(() => {
+  vi.mocked(lookupReferral).mockReset();
+  vi.mocked(getIntakeLoad).mockResolvedValue({ waiting: 0, threshold: 5, overloaded: false });
+  vi.mocked(decideReferral).mockReset();
+});
 afterEach(cleanup);
 it("shows empty, loading, patient context, source and date without inventing demographics", async () => {
   let finish!: (value: ReferralResult) => void;
@@ -68,4 +72,24 @@ it("validates the subject before requesting Core", () => {
   fireEvent.click(screen.getByRole("button", { name: "Tra cứu phiếu" }));
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(lookupReferral).not.toHaveBeenCalled();
+});
+
+it("gợi ý chuyển viện khi vượt ngưỡng và gửi đúng bệnh viện cùng lý do", async () => {
+  vi.mocked(getIntakeLoad).mockResolvedValue({ waiting: 6, threshold: 5, overloaded: true });
+  vi.mocked(lookupReferral).mockResolvedValue({ ...result, bundle: {} });
+  vi.mocked(decideReferral).mockResolvedValue({ transferId: "TRANSFER-01" });
+  render(<Intake settings={settings} />);
+  expect(await screen.findByText("Nhóm đang quá tải")).toBeTruthy();
+  fill(); fireEvent.click(screen.getByRole("button", { name: "Tra cứu phiếu" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Chuyển viện" }));
+  const confirm = screen.getByRole("button", { name: "Xác nhận chuyển viện" }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Bệnh viện nhận"), { target: { value: "benh-vien-b" } });
+  fireEvent.change(screen.getByLabelText("Lý do chuyển viện"), { target: { value: "nguoi-benh-yeu-cau" } });
+  fireEvent.click(confirm);
+  expect(await screen.findByText("Đã chuyển viện")).toBeTruthy();
+  expect(decideReferral).toHaveBeenCalledWith(settings, {
+    patientSubject: subject, referralId: "CT-TEST", decision: "chuyen-vien",
+    destination: "benh-vien-b", reason: "nguoi-benh-yeu-cau",
+  }, expect.any(AbortSignal));
 });

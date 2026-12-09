@@ -10,13 +10,13 @@ const exact = (body, keys) =>
   typeof body === "object" &&
   !Array.isArray(body) &&
   Object.keys(body).sort().join(",") === keys.sort().join(",");
-const text = (value, max, required = true) =>
+const text = (value, max) =>
   typeof value === "string" &&
   value.isWellFormed() &&
   value.length <= max &&
-  (!required || value.trim().length > 0) &&
+  value.trim().length > 0 &&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
-export function validateNote(body) {
+export function validateNote(body, stored = false) {
   if (
     !exact(body, [
       "admissionId",
@@ -31,8 +31,7 @@ export function validateNote(body) {
     !text(body.reason, 240) ||
     !text(body.findings, 1200) ||
     !text(body.plan, 1000) ||
-    !exact(body.diagnosis, ["code", "name"]) ||
-    !text(body.diagnosis.code, 16, false) ||
+    (!exact(body.diagnosis, ["name"]) && !(stored && exact(body.diagnosis, ["code", "name"]))) ||
     !text(body.diagnosis.name, 160)
   )
     throw new ExaminationError(400, "invalid_note");
@@ -42,7 +41,6 @@ export function validateNote(body) {
     reason: body.reason.trim(),
     findings: body.findings.trim(),
     diagnosis: {
-      code: body.diagnosis.code.trim(),
       name: body.diagnosis.name.trim(),
     },
     plan: body.plan.trim(),
@@ -52,7 +50,6 @@ const same = (a, b) =>
   ["admissionId", "requestId", "reason", "findings", "plan"].every(
     (key) => a[key] === b[key],
   ) &&
-  a.diagnosis.code === b.diagnosis.code &&
   a.diagnosis.name === b.diagnosis.name;
 export function createExaminations({ junctura, admissions, lookupSummary }) {
   let tail = Promise.resolve();
@@ -101,6 +98,7 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
           "plan",
         ].map((key) => [key, row.data[key]]),
       ),
+      true,
     );
     return row;
   }
@@ -131,13 +129,13 @@ export function createExaminations({ junctura, admissions, lookupSummary }) {
   const view = (row) => ({
     id: row.id,
     createdAt: row.created_at,
+    diagnosis: { name: row.data.diagnosis.name },
     ...Object.fromEntries(
       [
         "admissionId",
         "requestId",
         "reason",
         "findings",
-        "diagnosis",
         "plan",
         "createdBy",
       ].map((key) => [key, row.data[key]]),

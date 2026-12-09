@@ -22,7 +22,7 @@ const HeroPicture = () => (
 const SOURCE = "https://github.com/vku2-open-source-2026/junctura-hospital";
 
 export function Landing({ onSignIn }: { onSignIn: () => void }) {
-  return <LandingPage product="Hospital" badge="Bệnh viện"
+  return <LandingPage product="Bệnh viện A" badge="Bệnh viện"
     headline="Kết nối thông tin, tiếp nối chăm sóc"
     lead="Tiếp nhận người bệnh chuyển từ trạm y tế, xem tóm tắt hồ sơ và dị ứng trước khi khám, ghi nhận khám, kê đơn và lập hồ sơ chi phí cho bảo hiểm."
     note="Dữ liệu trong bản demo là dữ liệu giả lập."
