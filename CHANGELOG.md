@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Show the patient's identity, ongoing conditions and treatment given on referral intake (health contracts 3.2.0).
 - Upgrade health contracts to 3.0.0 with text-only medications and diagnoses and registry-based allergy checks.
 
 - Add FHIR referral intake, hospital transfers, workload monitoring, and prescription exchange for Hospital A.

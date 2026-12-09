@@ -68,7 +68,11 @@ export function createReferralLookup({ junctura, providerAppId, lookupAllergies,
       const [request] = entriesFor(bundle, "ServiceRequest");
       const [patient] = entriesFor(bundle, "Patient");
       const [encounter] = entriesFor(bundle, "Encounter");
-      const [condition] = entriesFor(bundle, "Condition");
+      const conditions = entriesFor(bundle, "Condition");
+      const reasonId = request.reasonReference?.[0]?.reference?.replace(/^Condition\//, "");
+      const condition = conditions.find(item => item.id === reasonId) ?? conditions[0];
+      const chronicConditions = conditions.filter(item => item !== condition)
+        .map(item => ({ name: item.code?.text ?? "", since: item.onsetDateTime ?? "" }));
       const subjectReference = ref("Patient", patient.id).reference;
       if (request.id !== referralId || resources(bundle).some(item =>
         item.resourceType !== "Patient" && patientRef(item) !== subjectReference)) {
@@ -89,8 +93,10 @@ export function createReferralLookup({ junctura, providerAppId, lookupAllergies,
           urgency: ["stat", "asap"].includes(request.priority) ? "emergency" : request.priority ?? "routine",
           reason: request.reasonCode?.map(item => item.text).filter(Boolean).join(", ") ?? "",
           provisionalDiagnosis: { name: condition.code?.text ?? "" },
-          treatmentGiven: "",
+          treatmentGiven: request.note?.map(item => item.text).filter(Boolean).join("; ") ?? "",
         },
+        patient: { name: patient.name?.[0]?.text ?? "", birthDate: patient.birthDate ?? "", gender: patient.gender ?? "" },
+        chronicConditions,
       };
     } catch (error) {
       if (error instanceof ReferralError || isCoreError(error)) throw error;
