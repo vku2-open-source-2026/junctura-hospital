@@ -84,7 +84,7 @@ export interface PrevisitSummary {
   allergies: {substance:string;severity:"mild"|"moderate"|"severe";reaction:string}[];
   chronicConditions: {code:string;name:string;since:string}[];
   currentMedications: {name:string;dose:string;since:string}[];
-  recentEncounters: {date:string;reason:string;diagnosis:{code:string;name:string}}[]; updatedAt:string;
+  recentEncounters: {date:string;reason:string;diagnosis:{name:string}}[]; updatedAt:string;
 }
 export interface SummaryResult { admissionId:string;patientSubject:string;executionId:string;receivedAt:string;source:string;summary:PrevisitSummary }
 export interface NoteInput { admissionId:string;requestId:string;reason:string;findings:string;diagnosis:{name:string};plan:string }
