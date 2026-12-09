@@ -25,7 +25,7 @@ export interface Referral {
   urgency: "routine" | "urgent" | "emergency"; reason: string;
   provisionalDiagnosis: { name: string }; treatmentGiven: string;
 }
-export interface ReferralResult { patientSubject: string; referralId: string; executionId: string; receivedAt: string; referral: Referral; bundle?: unknown; allergies?: {entry: {resource: {resourceType:string; code?: {text?:string; coding?: {code:string}[]}}}[]} }
+export interface ReferralResult { patient?: { name: string; birthDate: string; gender: string }; chronicConditions?: { name: string; since: string }[]; patientSubject: string; referralId: string; executionId: string; receivedAt: string; referral: Referral; bundle?: unknown; allergies?: {entry: {resource: {resourceType:string; code?: {text?:string; coding?: {code:string}[]}}}[]} }
 async function readJson(response: Response): Promise<Record<string, unknown> | null> {
   try {
     const parsed = await response.json();

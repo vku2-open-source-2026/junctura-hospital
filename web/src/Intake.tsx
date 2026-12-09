@@ -155,10 +155,12 @@ export function ReferralDetails({ value }: { value: ReferralResult }) {
   return <Section title={`Phiếu ${item.referralId}`} description="Kết quả tra cứu; chưa xác nhận tiếp nhận vào hàng đợi.">
     <div className="flex flex-wrap gap-2"><SourceBadge source="Clinic" unit={item.fromFacility} /><Badge>{value.bundle ? "Lượt khám nguồn" : "Phát hành"} {formatDateTime(item.issuedAt)}</Badge>
       <Badge tone={item.urgency === "routine" ? "neutral" : "warn"}>Mức khẩn: {urgency[item.urgency]}</Badge></div>
-    <p className="text-sm text-muted">Nhận qua Junctura lúc {formatDateTime(value.receivedAt)}. Họ tên, năm sinh và giới không nằm trong hợp đồng phiếu; cần đối chiếu định danh trước khi tiếp nhận.</p>
+    <p className="text-sm text-muted">Nhận qua Junctura lúc {formatDateTime(value.receivedAt)}. Họ tên, năm sinh và giới trong phiếu do nơi chuyển cung cấp; vẫn cần đối chiếu định danh trực tiếp trước khi tiếp nhận.</p>
     <dl className="grid gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
-      {[ ["Nơi chuyển", item.fromFacility], ["Nơi nhận", item.toFacility === "benh-vien-a" ? "Bệnh viện A" : item.toFacility], ["Lý do chuyển", item.reason],
+      {[ ["Người bệnh", [value.patient?.name, value.patient?.birthDate && `sinh ${value.patient.birthDate}`, value.patient?.gender && ({ male: "nam", female: "nữ" } as Record<string, string>)[value.patient.gender]].filter(Boolean).join(" · ")],
+        ["Nơi chuyển", item.fromFacility], ["Nơi nhận", item.toFacility === "benh-vien-a" ? "Bệnh viện A" : item.toFacility], ["Lý do chuyển", item.reason],
         ["Chẩn đoán sơ bộ", item.provisionalDiagnosis.name],
+        ["Bệnh lý đang theo dõi", value.chronicConditions?.map(c => c.since ? `${c.name} (từ ${c.since.slice(0, 4)})` : c.name).join("; ")],
         ["Xử trí đã làm", item.treatmentGiven],
         ["Dị ứng", allergies?.map(allergy => allergy.code?.text ?? allergy.code?.coding?.[0]?.code ?? "Chưa rõ").join(", ")] ].map(([label, text]) => <div key={label} className="min-w-0"><dt className="text-sm text-muted">{label}</dt><dd className="whitespace-pre-wrap break-words text-ink">{text || "Chưa rõ"}</dd></div>)}
     </dl>
